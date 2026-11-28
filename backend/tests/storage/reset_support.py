@@ -37,6 +37,7 @@ def make_paths(var_dir: Path) -> StoragePaths:
         checkpoints_db=var_dir / "checkpoints.db",
         photos_dir=var_dir / "photos",
         app_lock=var_dir / "app.lock",
+        intake_log=var_dir / "logs" / "intake.jsonl",
     )
 
 

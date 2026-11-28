@@ -20,7 +20,8 @@ backend/
       db.py                connect(), create_schema(), SCHEMA_VERSION
       records.py           조회 결과 frozen dataclass
       queries.py           시드 대상 조회 함수
-      codec.py             JSON TEXT 열의 인코딩·디코딩 짝
+      codec.py             JSON TEXT 열의 인코딩·디코딩 짝, 일별 섭취·판정 행 열 구성(daily_intake_columns, alert_columns)
+      pipeline.py          사진 파이프라인의 사진·발주·칸별 섭취·일별 섭취·판정 SQL (docs/specs/photo-pipeline.md)
       photos.py            new_photo_id(), save_photo_bytes(), clear_photos()
       errors.py            저장소·시드·리셋 오류
       app_lock.py          AppLock: var/app.lock 배타 잠금 (앱·CLI 공용)
@@ -31,7 +32,7 @@ backend/
       seed_reset.py        rebuild_storage(), reset_storage(), finish_cleanup(), ensure_storage()
       seed.py              위 진입점을 다시 내보낸다 (CLI·lifespan이 여기서 import)
   scripts/seed.py          리셋 CLI
-var/                       (git 제외) app.db · checkpoints.db · photos/ · app.lock
+var/                       (git 제외) app.db · checkpoints.db · photos/ · app.lock · logs/intake.jsonl
 ```
 
 ### 설정
@@ -44,7 +45,7 @@ var/                       (git 제외) app.db · checkpoints.db · photos/ · a
 
 - 시연일 우선순위는 CLI `--demo-date` → `DEMO_DATE` → 그날 로컬 날짜다. 앱 시작은 뒤의 둘만 쓴다.
 - 입력한 시연일이 `YYYY-MM-DD` 실제 날짜가 아니면 DB 작업과 잠금 전에 `ConfigError("시연일 형식이 잘못됐다(YYYY-MM-DD)")`로 실패한다.
-- `StoragePaths(app_db, checkpoints_db, photos_dir, app_lock)`는 `var_dir`에서 계산하고, 경로만 계산할 뿐 파일을 만들지 않는다.
+- `StoragePaths(app_db, checkpoints_db, photos_dir, app_lock, intake_log)`는 `var_dir`에서 계산하고, 경로만 계산할 뿐 파일을 만들지 않는다. `intake_log`는 `<VAR_DIR>/logs/intake.jsonl`(섭취 추정 분석 로그)이며 리셋은 이 파일을 지우지 않는다.
 
 ### 테이블
 
@@ -105,7 +106,7 @@ var/                       (git 제외) app.db · checkpoints.db · photos/ · a
   2. `resolve()`로 최종 경로가 `photos_dir` 안인지 확인한다.
   3. 임시 파일에 쓴 뒤 `os.replace`로 `<photo_id>.jpg`로 옮긴다.
 - `clear_photos(photos_dir)`는 디렉토리 바로 아래의 파일과 심볼릭 링크만 지운다. 하위 디렉토리는 건드리지 않고, 링크는 따라가지 않는다.
-- 이미지 내용 검증과 크기 상한은 업로드 API가 맡는다.
+- 이미지 내용 검증과 크기 상한은 업로드 API가 맡는다(`docs/specs/photo-pipeline.md`). 업로드 라우트가 `save_photo_bytes`로 정규화된 JPEG를 쓰고, 쓰기가 롤백되면 그 파일을 지운다.
 
 ### 시드 적재
 
@@ -128,8 +129,9 @@ var/                       (git 제외) app.db · checkpoints.db · photos/ · a
 - `daily_intakes`: `engine.daily_target(..., on=d)`로 목표를 구하고, `engine.daily_intake(d, meals, target)`로 섭취를 계산한다.
 - `alerts`: `engine.evaluate_alert(history[≤d], AlertRules(), on=d)`로 하루 한 행을 만든다. 각 행의 값은 다음과 같다.
   - `alert_id = "alert_<patient_id>_<d>"`
-  - `evaluated_at = "<d>T23:59:59"`
-- D0에는 일별 섭취·경고를 만들지 않는다. D0에 있는 것은 배식 계획과 발주(`not_recorded`·`npo`)뿐이다.
+  - `evaluated_at = "<d>T23:59:59"` (`SEED_ALERT_TIME`)
+- 행의 열 구성(`daily_intake_columns`, `alert_columns`)은 `codec.py`의 함수를 쓴다. 사진 파이프라인의 끼니 기록 반영(`apply_meal_outcome`)도 같은 함수로 `daily_intakes`·`alerts`를 쓰므로 시드와 앱이 만든 행의 형식이 같다. 앱이 만든 판정은 `alert_<patient_id>_<d>_<6자리>` ID를 쓰며 시드 판정 ID와 겹치지 않는다.
+- 시드는 D0에 일별 섭취·경고를 만들지 않는다(시연 중 끼니 기록이 끝나면 앱이 만든다). D0에 있는 것은 배식 계획과 발주(`not_recorded`·`npo`)뿐이다.
 - 엔진은 `NUTRITION_ENGINE` 설정으로 고른다. 엔진을 바꾸면 리셋만 다시 하면 된다.
 
 ### 앱 잠금
@@ -218,11 +220,7 @@ uv run python -m scripts.seed [--demo-date YYYY-MM-DD]
 
 - 리셋은 앱을 끈 상태에서 CLI로만 한다. `POST /api/admin/reset`, 화면의 리셋 버튼, 리셋 이벤트는 없다.
 - 스키마 마이그레이션은 없다. 스키마가 바뀌면 리셋한다. 앱 시작은 `seed_meta.schema_version`을 비교하지 않는다.
-- 조회 함수는 시드 대상만 있다. 다음은 후속 토픽이 더한다.
-  - 사진 상태 전이와 업로드 기록
-  - D0 일별 섭취 재계산
-  - 추천·처방·스레드 쓰기
-  - `SqlitePatientData`
+- 이 문서의 조회 함수는 시드 대상이다. 사진 상태 전이·업로드 기록·D0 일별 섭취와 판정 쓰기는 `storage/pipeline.py`가 맡고(`docs/specs/photo-pipeline.md`), 추천·처방 쓰기는 `storage/recommendations.py`가 맡는다(`docs/specs/patient-recommendation-api.md`). 대화 스레드 쓰기는 이 저장소 층에 없다.
 - 배식 계획과 발주는 시드로만 넣는다. 키 변경은 트리거로 막는다.
 - `checkpoints.db`는 리셋 때 지우기만 한다. 만드는 일은 대화 체크포인터가 맡는다.
 - 파생 테이블 값은 설정된 엔진의 결과다. Fake 엔진에서는 목표 1,500 kcal, 경고 `none`이다.

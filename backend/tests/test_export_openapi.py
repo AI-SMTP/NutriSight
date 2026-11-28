@@ -75,3 +75,22 @@ def test_export_ignores_frontend_dist_setting(
     monkeypatch.setenv("FRONTEND_DIST", str(dist))
 
     assert export_cli.export_openapi(tmp_path / "with_dist.json").read_bytes() == baseline
+
+
+def test_export_contains_meal_and_photo_read_paths(tmp_path: Path) -> None:
+    spec = json.loads(export_cli.export_openapi(tmp_path / "openapi.json").read_text("utf-8"))
+
+    for path in ("/api/meta", "/api/meals/{date}/{meal}", "/api/photos"):
+        assert "get" in spec["paths"].get(path, {}), path
+
+
+def test_export_contains_pipeline_write_paths(tmp_path: Path) -> None:
+    spec = json.loads(export_cli.export_openapi(tmp_path / "openapi.json").read_text("utf-8"))
+
+    for path in (
+        "/api/meals/{date}/{meal}/baseline",
+        "/api/photos",
+        "/api/photos/{photo_id}/retry",
+        "/api/meal-orders/{meal_order_id}/staff-zero",
+    ):
+        assert "post" in spec["paths"].get(path, {}), path

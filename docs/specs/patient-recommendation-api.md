@@ -12,7 +12,7 @@
 - 모든 DB 쓰기는 단일 스레드 쓰기 실행기에서 실행하고, 커밋 직후 같은 작업 안에서 이벤트를 발행한다.
 - `PATIENT_DATA` 기본값은 `sqlite`이고 `fake`는 등록부에 남아 있다.
 
-섭취 추정·`GET /api/events` SSE 직렬화·판정 저장(`alerts`·`daily_intakes` 쓰기)·`on_alert_evaluated`를 실제로 부르는 연결은 이 문서 범위 밖이다(T3). 이름·상태 값은 `docs/data-model.md`를 정본으로 따른다.
+섭취 추정·`GET /api/events` SSE 직렬화·판정 저장(`alerts`·`daily_intakes` 쓰기)·`on_alert_evaluated`를 실제로 부르는 연결은 이 문서 범위 밖이며 `docs/specs/photo-pipeline.md`에 있다. 이름·상태 값은 `docs/data-model.md`를 정본으로 따른다.
 
 ## 구조 / 스키마
 
@@ -24,8 +24,9 @@ backend/app/
     patients.py          환자 목록·요약·섭취·경고·추천 조회, 다시 만들기, 처방 작성·이력
     recommendations.py   PATCH 추천, 확정
     schemas.py           요청·응답 Pydantic 모델
-    deps.py              deps(request), read_db, write_db
-    errors.py            http_errors: 서비스 예외 → HTTP 오류
+    deps.py              deps(request), read_db(mode="read"|"snapshot"), write_db
+    errors.py            http_errors: 서비스 예외 → HTTP 오류 (사진 파이프라인 예외의 404·409·413·422 포함)
+    meals.py · photos.py · meal_orders.py · events.py · write_flows.py   사진 파이프라인 라우터 (docs/specs/photo-pipeline.md)
   events/bus.py          Event, EventBus, SubscriptionOverflowError
   recommender/
     generator_types.py   RecommendationGenerator 계약, GeneratedCard, GenerationError
@@ -46,7 +47,8 @@ backend/app/
     queries.py           get_demo_date, get_latest_alert, get_alert, list_left_menu_candidates 등
   config.py              recommender, recommendation_timeout_s, patient_data 기본값 sqlite
   wiring.py              RECOMMENDATION_GENERATORS 등록부, 포트 생성 함수가 (settings, runtime)을 받음
-  main.py                라우터 등록, app.state.runtime·event_bus·recommendation_generator·recommendation_deps
+  nutrition/types.py     alert_rank, is_rise: 경고 수준 순서(`none < caution < warning`, `None`은 `none`)
+  main.py                라우터 등록, app.state.settings·runtime·event_bus·recommendation_generator·recommendation_deps·intake_runner·normalize_slots
 ```
 
 `create_recommendation`, `on_alert_evaluated`, `RecommendationDeps`, `PatientLocks`는 모두 `services/generation.py`에 있다. 이 모듈은 `services/recommendations.py`를 import하지 않고 저장소 SQL(`storage/recommendations.py`)만 함께 쓴다.
@@ -68,7 +70,7 @@ backend/app/
 | `snapshot` | `BEGIN DEFERRED` | 읽기 트랜잭션. 안의 여러 조회가 첫 읽기 시점의 스냅샷을 본다 |
 | `write` | `BEGIN IMMEDIATE` | 쓰기 직렬화. 쓰기 실행기 스레드에서만 부른다 |
 
-`read`는 트랜잭션을 열지 않으므로 여러 조회를 묶어도 서로 일관된 시점을 보장하지 않는다. 지금은 여러 조회로 이뤄진 읽기도 `read`로 실행한다: HTTP 읽기 라우트 전부(`read_db`)와 `SqlitePatientData.get_intake_summary`가 그렇다. 추천 생성 맥락만 `snapshot`을 쓴다(동작 절). 이 점은 제약사항 절에 적었다.
+`read`는 트랜잭션을 열지 않으므로 여러 조회를 묶어도 서로 일관된 시점을 보장하지 않는다. 여러 조회로 이뤄진 읽기 중 환자·추천 HTTP 읽기 라우트(`read_db` 기본 `mode="read"`)와 `SqlitePatientData.get_intake_summary`는 `read`로 실행한다. 추천 생성 맥락, 추천 누락 복구, 사진 파이프라인의 끼니 조회·사진 목록(`read_db(…, mode="snapshot")`)은 `snapshot`을 쓴다(동작 절, `docs/specs/photo-pipeline.md`). 이 점은 제약사항 절에 적었다.
 
 경로별 실행 위치는 다음과 같다.
 
@@ -77,7 +79,7 @@ backend/app/
 | 동기 라우터(`def`) | 요청 스레드의 `read_db` | `write_db` → `writer.run_sync(fn)`, 요청 스레드는 결과를 기다림 | 쓰기 실행기 작업이 커밋 직후 |
 | 비동기 경로(다시 만들기, 훅, `SqlitePatientData`) | `asyncio.to_thread(run_in_db, …)` | `await writer.run_write(fn)` | 쓰기 실행기 작업이 커밋 직후 |
 
-연결용 `Depends`는 쓰지 않는다. 다시 만들기만 `async def`다.
+연결용 `Depends`는 쓰지 않는다. 환자·추천 라우트 중에는 다시 만들기만 `async def`다. 사진 파이프라인의 쓰기 라우트는 `async def`이고 `runtime.tasks.run_shielded`를 쓴다(`docs/specs/photo-pipeline.md`).
 
 ### AppRuntime
 
@@ -301,15 +303,15 @@ async def on_alert_evaluated(
 ) -> RecommendationCard | None
 ```
 
-- T3은 새 판정을 `alerts`에 저장·커밋한 뒤, 저장 전의 최신 수준을 `previous_level`(판정이 없었으면 `None`)로 넘겨 이 함수를 기다린다.
-- `alert_id`의 판정 수준을 `read` 연결로 읽는다. 수준 순서는 `none < caution < warning`이고 `None`은 `none`과 같다. 인자 판정이 `previous_level`보다 높을 때만 `create_recommendation(mode="auto")`를 부르고 그 결과(카드, 건너뛰면 `None`)를 돌려준다. 같거나 낮으면 `None`이다.
+- 사진 파이프라인은 새 판정을 `alerts`에 저장·커밋한 뒤, 저장 전의 최신 수준을 `previous_level`(판정이 없었으면 `None`)로 넘겨 이 함수를 부른다. 판단 가능 사진은 기다리고, 판단 불가·실패·전량 기록은 앱 소유 태스크로 띄운다.
+- `alert_id`의 판정 수준을 `read` 연결로 읽는다. 수준 순서는 `none < caution < warning`이고 `None`은 `none`과 같다(`nutrition/types.py`의 `alert_rank`·`is_rise`). 인자 판정이 `previous_level`보다 높을 때만 `create_recommendation(mode="auto")`를 부르고 그 결과(카드, 건너뛰면 `None`)를 돌려준다. 같거나 낮으면 `None`이다.
 - `alert_id`가 없거나 다른 환자의 판정이면 `ValueError`다(호출자의 프로그래밍 오류).
 - `alert_id`는 상승 판단에만 쓴다. 카드에 연결되는 판정은 생성 서비스가 2단계 스냅샷에서 읽은 최신 판정이다.
 - 생성 실패는 예외로 올리지 않고 `failed` 카드로 돌려준다.
-- T3이 판정을 저장할 때는 `runtime.writer.run_write` 또는 `asyncio.to_thread(run_in_db, …, mode="write")`로 저장한다. 이벤트 루프 스레드에서 직접 쓰지 않는다. 추천 저장의 쓰기 잠금과 겹치면 루프가 막힌다.
-- `RecommendationDeps`(`generator`, `runtime`, `db_path`, `engine`, `locks: PatientLocks`, `timeout_s`)는 `app.state.recommendation_deps`에 있다. T3은 이것을 꺼내 쓴다.
-- 이 훅을 실제로 부르는 연결은 T3 범위다. 이 토픽에서는 단위 테스트로만 검증한다.
-- `latest_alert`는 판정일이 시연일 이하인 판정만 본다. 앱 시계가 자정을 넘겨 시연일 + 1이 된 뒤 저장된 판정은 최신 판정에서 빠진다. 그러면 훅이 `auto`에서 조용히 건너뛸 수 있다.
+- 판정은 `runtime.writer.run_write` 또는 `asyncio.to_thread(run_in_db, …, mode="write")`로 저장한다. 이벤트 루프 스레드에서 직접 쓰지 않는다. 추천 저장의 쓰기 잠금과 겹치면 루프가 막힌다.
+- `RecommendationDeps`(`generator`, `runtime`, `db_path`, `engine`, `locks: PatientLocks`, `timeout_s`)는 `app.state.recommendation_deps`에 있고 사진 파이프라인이 이것을 꺼내 쓴다.
+- 이 훅을 부르는 곳(`process_photo`, 전량 기록 라우트, `recover_pending_rises`)은 `docs/specs/photo-pipeline.md`에 있다.
+- `latest_alert`는 판정일이 시연일 이하인 판정만 본다. 앱 시계가 자정을 넘겨 시연일 + 1이 된 뒤 저장된 판정은 최신 판정에서 빠진다. 사진 파이프라인이 만드는 판정은 `evaluated_at`을 끼니 날짜 안에 고정하므로 이 경우가 생기지 않는다.
 
 ### 이벤트 버스
 
@@ -329,7 +331,7 @@ class EventBus:
 - `bind_loop` 전이거나 루프가 닫힌 뒤의 `publish`는 이벤트를 버리고 DEBUG 로그만 남긴다. 예외를 올리지 않으므로 발행 실패가 쓰기를 실패시키지 않는다.
 - `subscribe()`는 묶인 루프 안에서만 부른다(아니면 `RuntimeError`). 블록을 나가면 구독이 풀린다.
 - 큐 포화는 구독 종료다. 큐가 가득 차면 그 구독자를 버스에서 떼고 WARNING 로그를 남긴다. 그 구독의 반복자는 남은 이벤트를 모두 내보낸 뒤 `SubscriptionOverflowError`를 던진다. 다른 구독자는 영향받지 않는다.
-- 복구 계약: SSE 처리기(T3)는 `SubscriptionOverflowError`를 받으면 응답 스트림을 닫고, 브라우저 `EventSource`가 다시 연결하면 화면이 연결(`open`)마다 보던 데이터를 다시 읽는다.
+- 복구 계약: SSE 처리기(`app/api/events.py`)는 `SubscriptionOverflowError`를 받으면 응답 스트림을 닫고, 브라우저 `EventSource`가 다시 연결하면 화면이 연결(`open`)마다 보던 데이터를 다시 읽는다.
 
 | 이벤트 | 데이터 | 발행 시점 |
 | --- | --- | --- |
@@ -356,11 +358,11 @@ class EventBus:
 - 에이전트 경로(`SqlitePatientData.update_recommendation`)에는 낙관적 잠금이 없다. `active` 조건만 건다. 에이전트가 읽은 뒤 의사가 고친 내용을 에이전트가 덮어쓸 수 있다. 덮어써도 `recommendation.updated`가 발행되므로 화면은 다시 읽는다.
 - 대화 수정(`modified_by = chat`)에서 `chat_threads`에 없는 `thread_id`는 `sqlite3.IntegrityError`로 그대로 올라온다. 포트 계약 범위 밖이다.
 - `PatientLocks`는 환자 ID별 `asyncio.Lock`을 한 번 만든 뒤 지우지 않는다. 존재하지 않는 환자 ID로 다시 만들기를 부르면 404가 되기 전에 잠금이 생겨 사전이 커진다. 파일럿 규모에서는 감수한다.
-- `read` 모드는 트랜잭션을 열지 않아 여러 조회 사이의 일관성을 보장하지 않는다. 지금은 읽기 라우트와 `SqlitePatientData.get_intake_summary`가 여러 조회를 `read`로 실행한다. 판정과 일별 섭취를 쓰는 T3 쓰기가 붙으면 한 응답 안에서 커밋 전·후 값이 섞일 수 있다. `snapshot`으로 바꾸는 것이 제안안이다.
+- `read` 모드는 트랜잭션을 열지 않아 여러 조회 사이의 일관성을 보장하지 않는다. 끼니 조회·사진 목록 라우트는 `snapshot`을 쓰지만, 환자 읽기 라우트와 `SqlitePatientData.get_intake_summary`는 아직 여러 조회를 `read`로 실행한다. 사진 파이프라인이 판정과 일별 섭취를 쓰므로 한 응답 안에서 커밋 전·후 값이 섞일 수 있다. 이 라우트들도 `snapshot`으로 바꾸는 것이 제안안이다.
 - 생성 맥락(`snapshot`)과 저장(`write`) 사이에는 시간 차가 있다. 그 사이의 변경은 "생성 중 다른 쓰기와 겹칠 때" 표대로 처리한다.
 - `latest_alert`의 판정일 ≤ 시연일 조건 때문에, 자정을 넘겨 시연일 + 1이 된 뒤 저장된 판정은 최신 판정에서 빠진다(경고 상승 훅 절).
 - 처방을 수정하거나 취소하는 API가 없다. 확정 뒤에는 바꾸지 않는다.
-- `GET /api/events` SSE 직렬화는 T3 범위이며 이 문서의 버스는 `subscribe()`까지 제공한다.
+- `GET /api/events` SSE 직렬화는 `app/api/events.py`가 맡는다(`docs/specs/photo-pipeline.md`). 이 문서의 버스는 `subscribe()`까지 제공한다.
 - `list_patients_with_alert`는 환자마다 최신 판정을 조회한다(N+1). 시연 규모(환자 10명)에서는 감수한다.
 - 확정·처방 작성 요청의 목록은 최대 100개다. PATCH `items`에는 상한이 없다.
 - 이 토픽은 시드에 추천 카드와 처방을 넣지 않는다. 카드는 경고 전환(`auto`)이나 다시 만들기(`manual`)로 처음 생긴다.

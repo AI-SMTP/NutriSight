@@ -23,6 +23,10 @@ DEFAULT_IMPLEMENTATION = "fake"
 DEFAULT_PATIENT_DATA = "sqlite"
 DEFAULT_FAKE_INTAKE_DELAY_S = 2.0
 DEFAULT_RECOMMENDATION_TIMEOUT_S = 120.0
+DEFAULT_INTAKE_WORKERS = 2
+DEFAULT_INTAKE_TIMEOUT_S = 60.0
+DEFAULT_INTAKE_AUTO_RETRIES = 1
+DEFAULT_UPLOAD_MAX_BYTES = 10_485_760  # 10 MiB
 
 _DEMO_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 DEMO_DATE_FORMAT_ERROR = "시연일 형식이 잘못됐다(YYYY-MM-DD)"
@@ -35,8 +39,9 @@ class ConfigError(Exception):
 class Settings(BaseSettings):
     """다섯 계약의 구현 이름과 실행 설정.
 
-    실행 설정은 Fake 섭취 추정 지연, 추천 생성 시간 제한, 저장소 경로, 시연일, 프론트엔드 빌드
-    경로다. 환자 데이터 포트만 기본이 `sqlite`이고 나머지 구현은 `fake`가 기본이다.
+    실행 설정은 Fake 섭취 추정 지연·시나리오, 추천 생성 시간 제한, 사진 분석 작업(워커 수·시간
+    제한·자동 재시도)과 업로드 크기 상한, 저장소 경로, 시연일, 프론트엔드 빌드 경로다.
+    환자 데이터 포트만 기본이 `sqlite`이고 나머지 구현은 `fake`가 기본이다.
     """
 
     model_config = SettingsConfigDict(env_file=BACKEND_ENV_FILE, extra="ignore")
@@ -50,6 +55,14 @@ class Settings(BaseSettings):
     fake_intake_delay_s: float = Field(default=DEFAULT_FAKE_INTAKE_DELAY_S, ge=0)
     # 추천 생성기 시간 제한(초). 실행 중 생성을 멈추는 유일한 수단이다(스펙 3.2).
     recommendation_timeout_s: float = Field(default=DEFAULT_RECOMMENDATION_TIMEOUT_S, gt=0)
+    # `meal_order_id → FakeScenario 값`(JSON). 값 검사는 `wiring`이 `FakeEstimator`를 만들 때 한다.
+    fake_intake_scenarios: dict[str, str] = Field(default_factory=dict)
+    # 사진 분석 작업 설정(스펙 3.9): 워커 수 = 동시 섭취 추정 호출 수, 한 번의 시간 제한(초),
+    # 실패 때 자동 재시도 횟수, 업로드 파일 크기 상한(바이트).
+    intake_workers: int = Field(default=DEFAULT_INTAKE_WORKERS, ge=1)
+    intake_timeout_s: float = Field(default=DEFAULT_INTAKE_TIMEOUT_S, gt=0)
+    intake_auto_retries: int = Field(default=DEFAULT_INTAKE_AUTO_RETRIES, ge=0)
+    upload_max_bytes: int = Field(default=DEFAULT_UPLOAD_MAX_BYTES, gt=0)
     var_dir: Path = DEFAULT_VAR_DIR
     seed_path: Path = DEFAULT_SEED_PATH
     # `pnpm build` 결과 디렉토리. `index.html`이 있을 때만 정적 제공을 켠다
@@ -74,10 +87,11 @@ class StoragePaths:
     checkpoints_db: Path
     photos_dir: Path
     app_lock: Path
+    intake_log: Path  # 섭취 추정 호출 로그(JSON Lines). 리셋은 지우지 않는다.
 
 
 def storage_paths(settings: Settings) -> StoragePaths:
-    """`settings.var_dir` 아래 업무 DB·대화 DB·사진 디렉토리·앱 잠금 파일 경로를 계산한다.
+    """`settings.var_dir` 아래 업무 DB·대화 DB·사진 디렉토리·앱 잠금 파일·분석 로그 경로를 계산한다.
 
     경로만 계산하고 파일이나 디렉토리를 만들지 않는다.
     """
@@ -87,6 +101,7 @@ def storage_paths(settings: Settings) -> StoragePaths:
         checkpoints_db=var_dir / "checkpoints.db",
         photos_dir=var_dir / "photos",
         app_lock=var_dir / "app.lock",
+        intake_log=var_dir / "logs" / "intake.jsonl",
     )
 
 

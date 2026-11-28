@@ -16,5 +16,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["playwright.config.ts", "tests/e2e"]
+  "include": ["playwright.config.ts", "playwright.real.config.ts", "tests/e2e", "tests/e2e-real"]
 }

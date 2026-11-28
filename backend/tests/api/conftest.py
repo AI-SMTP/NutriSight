@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -84,3 +85,28 @@ def pool() -> Iterator[ThreadPoolExecutor]:
     executor = ThreadPoolExecutor(max_workers=2)
     yield executor
     executor.shutdown(wait=True)
+
+
+# 사진 쓰기 API 통합 테스트 -------------------------------------------------------
+
+
+@pytest.fixture
+def pipeline_db(monkeypatch: pytest.MonkeyPatch, isolated_var_dir: Path, seeded_db: Path) -> Path:
+    """시연일·Fake 추정기 지연 0을 환경 변수로 고정하고 시드 DB를 `VAR_DIR/app.db`로 복사한다.
+
+    앱 설정은 환경 변수로 읽으므로 테스트는 `Settings()`(또는 덮어쓸 필드만 넘긴 설정)로 앱을
+    만든다. 같은 `VAR_DIR`로 앱을 다시 만들면 재시작이 된다.
+    """
+    monkeypatch.setenv("DEMO_DATE", DEMO.isoformat())
+    monkeypatch.setenv("FAKE_INTAKE_DELAY_S", "0")
+    return install_app_db(isolated_var_dir, seeded_db)
+
+
+@pytest.fixture
+def register(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Any], str, object], None]:
+    """`wiring` 등록부에 테스트용 구현을 이름으로 넣는다(테스트 끝에 자동 복원)."""
+
+    def _register(registry: dict[str, Any], name: str, instance: object) -> None:
+        monkeypatch.setitem(registry, name, lambda settings: instance)
+
+    return _register

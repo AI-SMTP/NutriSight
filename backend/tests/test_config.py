@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 import app.main
 from app.config import (
@@ -78,6 +79,71 @@ def test_settings_rejects_negative_fake_intake_delay(
     clean_settings_env.setenv("FAKE_INTAKE_DELAY_S", "-1")
 
     with pytest.raises(ValidationError, match="fake_intake_delay_s"):
+        Settings(_env_file=None)
+
+
+def test_settings_pipeline_defaults(clean_settings_env: pytest.MonkeyPatch) -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.intake_workers == 2
+    assert settings.intake_timeout_s == pytest.approx(60.0)
+    assert settings.intake_auto_retries == 1
+    assert settings.upload_max_bytes == 10_485_760
+    assert settings.fake_intake_scenarios == {}
+
+
+def test_settings_reads_pipeline_overrides(clean_settings_env: pytest.MonkeyPatch) -> None:
+    clean_settings_env.setenv("INTAKE_WORKERS", "3")
+    clean_settings_env.setenv("INTAKE_TIMEOUT_S", "0.5")
+    clean_settings_env.setenv("INTAKE_AUTO_RETRIES", "0")
+    clean_settings_env.setenv("UPLOAD_MAX_BYTES", "1")
+    clean_settings_env.setenv("FAKE_INTAKE_SCENARIOS", '{"o1": "error", "o2": "success"}')
+
+    settings = Settings(_env_file=None)
+
+    assert settings.intake_workers == 3
+    assert settings.intake_timeout_s == pytest.approx(0.5)
+    assert settings.intake_auto_retries == 0
+    assert settings.upload_max_bytes == 1
+    assert settings.fake_intake_scenarios == {"o1": "error", "o2": "success"}
+
+
+@pytest.mark.parametrize(
+    ("env_name", "raw", "field"),
+    [
+        ("INTAKE_WORKERS", "0", "intake_workers"),
+        ("INTAKE_TIMEOUT_S", "0", "intake_timeout_s"),
+        ("INTAKE_TIMEOUT_S", "-1", "intake_timeout_s"),
+        ("INTAKE_AUTO_RETRIES", "-1", "intake_auto_retries"),
+        ("UPLOAD_MAX_BYTES", "0", "upload_max_bytes"),
+    ],
+)
+def test_settings_rejects_pipeline_values_below_lower_bound(
+    clean_settings_env: pytest.MonkeyPatch, env_name: str, raw: str, field: str
+) -> None:
+    clean_settings_env.setenv(env_name, raw)
+
+    with pytest.raises(ValidationError, match=field):
+        Settings(_env_file=None)
+
+
+def test_settings_rejects_invalid_json_fake_intake_scenarios(
+    clean_settings_env: pytest.MonkeyPatch,
+) -> None:
+    # JSON 해석 실패는 pydantic-settings가 검증 전에 `SettingsError`로 알린다.
+    clean_settings_env.setenv("FAKE_INTAKE_SCENARIOS", "not-json")
+
+    with pytest.raises(SettingsError, match="fake_intake_scenarios"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("raw", ['["o1"]', '{"o1": 1}'])
+def test_settings_rejects_non_mapping_fake_intake_scenarios(
+    clean_settings_env: pytest.MonkeyPatch, raw: str
+) -> None:
+    clean_settings_env.setenv("FAKE_INTAKE_SCENARIOS", raw)
+
+    with pytest.raises(ValidationError, match="fake_intake_scenarios"):
         Settings(_env_file=None)
 
 
@@ -151,8 +217,19 @@ def test_storage_paths_are_computed_under_var_dir(tmp_path: Path) -> None:
         checkpoints_db=var_dir / "checkpoints.db",
         photos_dir=var_dir / "photos",
         app_lock=var_dir / "app.lock",
+        intake_log=var_dir / "logs" / "intake.jsonl",
     )
     assert not var_dir.exists()
+
+
+def test_storage_paths_intake_log_is_under_logs_without_creating_dirs(tmp_path: Path) -> None:
+    var_dir = tmp_path / "var"
+
+    paths = storage_paths(Settings(_env_file=None, var_dir=var_dir))
+
+    assert paths.intake_log == var_dir / "logs" / "intake.jsonl"
+    assert not var_dir.exists()
+    assert not (var_dir / "logs").exists()
 
 
 def test_storage_paths_is_immutable(tmp_path: Path) -> None:

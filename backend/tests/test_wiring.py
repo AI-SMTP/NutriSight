@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import ClassVar
 
@@ -9,7 +10,8 @@ import pytest
 
 from app import wiring
 from app.config import ConfigError, Settings, storage_paths
-from app.intake.fake import FakeEstimator
+from app.intake.fake import FakeEstimator, FakeScenario
+from app.intake.types import EstimationError, EstimationRequest, SlotSpec
 from app.main import create_app
 from app.nutrition.fake import FakeNutritionEngine
 from app.nutrition.types import NutritionEngine
@@ -222,3 +224,46 @@ def test_unregistered_name_raises_config_error(setting: str) -> None:
     message = str(excinfo.value)
     assert setting in message
     assert "missing" in message
+
+
+def _request(meal_order_id: str) -> EstimationRequest:
+    """칸 하나짜리 추정 요청. Fake 추정기는 사진 파일을 읽지 않는다."""
+    return EstimationRequest(
+        meal_order_id=meal_order_id,
+        baseline_image=Path("baseline.jpg"),
+        post_image=Path("post.jpg"),
+        slots=(SlotSpec(slot_id="slot_1", menu_name="밥", served_g=210.0, position="왼쪽 위"),),
+    )
+
+
+def test_fake_intake_scenarios_are_passed_to_fake_estimator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_INTAKE_SCENARIOS", '{"o1":"error"}')
+    monkeypatch.setenv("FAKE_INTAKE_DELAY_S", "0")
+
+    app = create_app()
+
+    estimator = app.state.intake_estimator
+    assert isinstance(estimator, FakeEstimator)
+    with pytest.raises(EstimationError):
+        asyncio.run(estimator.estimate(_request("o1")))
+    result = asyncio.run(estimator.estimate(_request("o2")))
+    assert result.meal_order_id == "o2"
+    assert result.raw_response == FakeScenario.SUCCESS
+
+
+def test_unknown_fake_intake_scenario_raises_config_error() -> None:
+    settings = Settings(_env_file=None, fake_intake_scenarios={"o1": "bogus"})
+
+    with pytest.raises(ConfigError, match="bogus"):
+        wiring.build_components(settings, AppRuntime.create(storage_paths(settings).app_db))
+
+
+def test_unknown_fake_intake_scenario_from_env_raises_config_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_INTAKE_SCENARIOS", '{"o1":"bogus"}')
+
+    with pytest.raises(ConfigError, match="FAKE_INTAKE_SCENARIOS"):
+        create_app()

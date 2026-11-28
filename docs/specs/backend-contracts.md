@@ -15,10 +15,12 @@ backend/
   pyproject.toml · uv.lock · .python-version (3.12)
   app/
     main.py                          create_app(settings=None), GET /api/health, 업무 API 라우터, lifespan(앱 잠금·자동 시드·런타임), 프론트엔드 정적 제공
-    config.py                        Settings(frontend_dist 포함), ConfigError, StoragePaths, resolve_demo_date()
+    config.py                        Settings(frontend_dist·사진 분석 설정 포함), ConfigError, StoragePaths(intake_log 포함), resolve_demo_date()
     wiring.py                        계약별 이름 등록부, build_components(settings, runtime)
     intake/types.py                  IntakeEstimator 계약
     intake/fake.py                   FakeEstimator
+    intake/{image,validation,log}.py · jobs/ · services/{meals,meal_actions,meal_outcome}.py
+                                     업로드 정규화, 결과 검증, 분석 로그, 분석 작업 실행기, 끼니 서비스 (docs/specs/photo-pipeline.md)
     nutrition/types.py               NutritionEngine 계약
     nutrition/fake.py                FakeNutritionEngine
     nutrition/{engine,kdri}.py       RuleBasedNutritionEngine·2025 섭취기준 표 (미등록, docs/specs/nutrition-engine.md)
@@ -37,6 +39,7 @@ backend/
     test_fake_*.py                   Fake별 계약 하위 클래스 + Fake 전용 테스트
     test_nutrition_engine*.py        RuleBasedNutritionEngine 계약 하위 클래스·업무·시드 검산 테스트
     test_config.py · test_wiring.py · test_health.py · test_frontend_static.py · test_export_openapi.py
+    api/ · services/ · jobs/ · intake/ · storage/    영역별 테스트 하위 디렉토리, test_intake_restart.py
 ```
 
 ### 공통 규칙
@@ -104,10 +107,15 @@ backend/
    | `RECOMMENDER` | `fake` | `RECOMMENDATION_GENERATORS` | `recommendation_generator` |
    | `FAKE_INTAKE_DELAY_S` | `2.0` (0 이상) | — | `FakeEstimator.delay_s` |
    | `RECOMMENDATION_TIMEOUT_S` | `120` (0 초과) | — | `RecommendationDeps.timeout_s` |
+   | `FAKE_INTAKE_SCENARIOS` | `{}` (JSON) | — | `FakeEstimator.scenarios`. 모르는 시나리오 값은 `ConfigError` |
+   | `INTAKE_WORKERS` | `2` (1 이상) | — | `IntakeJobRunner` 워커 수 |
+   | `INTAKE_TIMEOUT_S` | `60` (0 초과) | — | `PipelineDeps.timeout_s` |
+   | `INTAKE_AUTO_RETRIES` | `1` (0 이상) | — | `PipelineDeps.auto_retries` |
+   | `UPLOAD_MAX_BYTES` | `10485760` (0 초과) | — | 업로드 크기 상한 |
 
    저장소 경로와 시연일 설정(`VAR_DIR`, `SEED_PATH`, `DEMO_DATE`)은 `docs/specs/storage-seed.md`에 정리했다.
 
-2. `create_app()`이 먼저 `AppRuntime`(이벤트 버스·앱 소유 태스크·쓰기 실행기·앱 시계)을 만들고, `build_components(settings, runtime)`로 다섯 구현을 만들어 `app.state`에 둔다. 등록되지 않은 이름이면 설정 이름과 값을 담은 `ConfigError`를 던진다.
+2. `create_app()`이 먼저 `AppRuntime`(이벤트 버스·앱 소유 태스크·쓰기 실행기·앱 시계)을 만들고, `build_components(settings, runtime)`로 다섯 구현을 만들어 `app.state`에 둔다. 구현 속성 외에 `settings`, `intake_runner`(분석 작업 실행기), `normalize_slots`(업로드 정규화 동시 실행 세마포어)도 `app.state`에 있다. 등록되지 않은 이름이면 설정 이름과 값을 담은 `ConfigError`를 던진다.
 3. 실제 구현은 `app/wiring.py`의 해당 등록부에 `이름 → 생성 함수(Settings)`로 추가한다. `PATIENT_DATA_PORTS`만 생성 함수가 `(Settings, AppRuntime)`을 받는다(`sqlite`는 런타임을 쓰고 `fake`는 무시한다). 생성 함수 안에서 구현 모듈을 import해, 그 이름이 선택됐을 때만 SDK·색인을 읽게 한다.
 
    ```python
@@ -117,7 +125,7 @@ backend/
        return VlmEstimator(...)
    ```
 
-4. 테스트는 `monkeypatch.setitem(wiring.<등록부>, "alt", factory)`로 대체 구현을 등록한다. `tests/conftest.py`가 설정 환경 변수를 기본값으로 고정하므로, 설정을 추가하면 `SETTING_ENV_DEFAULTS`에도 넣는다.
+4. 테스트는 `monkeypatch.setitem(wiring.<등록부>, "alt", factory)`로 대체 구현을 등록한다. `tests/conftest.py`가 설정 환경 변수를 기본값으로 고정하므로, 설정을 추가하면 `SETTING_ENV_DEFAULTS`에도 넣는다(사진 분석 설정 5개 포함).
 
 ### 실행
 

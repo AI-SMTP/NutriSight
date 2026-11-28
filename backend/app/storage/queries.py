@@ -147,28 +147,33 @@ def get_meal_plan(
     ).fetchone()
     if plan is None:
         return None
-    slots = conn.execute(
-        "SELECT * FROM meal_plan_slots WHERE meal_plan_id = ? ORDER BY slot_id",
-        (plan["meal_plan_id"],),
-    ).fetchall()
     return MealPlan(
         meal_plan_id=plan["meal_plan_id"],
         on=date.fromisoformat(plan["date"]),
         meal=MealType(plan["meal"]),
         diet_type=plan["diet_type"],
         baseline_photo_id=plan["baseline_photo_id"],
-        slots=tuple(
-            MealPlanSlot(
-                slot_id=s["slot_id"],
-                position=s["position"],
-                dish_type=s["dish_type"],
-                menu_name=s["menu_name"],
-                served_g=s["served_g"],
-                energy_kcal=s["energy_kcal"],
-                protein_g=s["protein_g"],
-            )
-            for s in slots
-        ),
+        slots=list_plan_slots(conn, plan["meal_plan_id"]),
+    )
+
+
+def list_plan_slots(conn: sqlite3.Connection, meal_plan_id: str) -> tuple[MealPlanSlot, ...]:
+    """배식 계획의 칸(`slot_id` 순). 계획이 없으면 빈 튜플."""
+    rows = conn.execute(
+        "SELECT * FROM meal_plan_slots WHERE meal_plan_id = ? ORDER BY slot_id",
+        (meal_plan_id,),
+    ).fetchall()
+    return tuple(
+        MealPlanSlot(
+            slot_id=s["slot_id"],
+            position=s["position"],
+            dish_type=s["dish_type"],
+            menu_name=s["menu_name"],
+            served_g=s["served_g"],
+            energy_kcal=s["energy_kcal"],
+            protein_g=s["protein_g"],
+        )
+        for s in rows
     )
 
 

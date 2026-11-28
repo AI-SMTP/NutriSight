@@ -1,8 +1,8 @@
 /**
  * 생성 타입(`generated/schema.d.ts`)을 쓰는 openapi-fetch 클라이언트.
  *
- * 지금 백엔드 OpenAPI에는 `/api/health`뿐이다. 화면 ①②가 쓰는 엔드포인트는 T3이 라우터를 만들 때까지
- * `provisional.ts`(임시 계약)에 둔다. T3 연결 뒤 `pnpm gen:api`로 타입을 다시 만들고 이 클라이언트로 옮긴다.
+ * 타입은 백엔드 OpenAPI에서 `pnpm gen:api`로 만든다. 화면 ①②의 호출 함수(`provisional.ts`)도 이 클라이언트를
+ * 쓰며, 화면은 이 클라이언트 대신 그 함수들을 부른다.
  */
 import createClient from "openapi-fetch";
 

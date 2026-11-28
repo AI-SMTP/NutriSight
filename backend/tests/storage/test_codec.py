@@ -8,10 +8,20 @@ from datetime import date
 import pytest
 
 from app.intake.types import QualityIssue
-from app.nutrition.types import Nutrient, NutrientEvidence
+from app.nutrition.types import (
+    AlertLevel,
+    AlertResult,
+    DailyIntake,
+    DailyTarget,
+    Nutrient,
+    NutrientEvidence,
+    TargetSource,
+)
 from app.services.item_rules import validate_items
 from app.services.ports import AddedBy, EvidenceRef, PrescriptionType
 from app.storage.codec import (
+    alert_columns,
+    daily_intake_columns,
     evidence_from_json,
     evidence_to_json,
     format_basis_period,
@@ -172,3 +182,78 @@ def test_items_from_json_rejects_unknown_type():
     raw = items_to_json((AGENT_ITEM,)).replace("food_fortification", "tube_feeding")
     with pytest.raises(ValueError):
         items_from_json(raw)
+
+
+# 일별 섭취·판정 행 인코딩 (시드 적재와 apply_meal_outcome이 공유) ------------------
+
+
+def _daily_intake() -> DailyIntake:
+    return DailyIntake(
+        on=date(2026, 11, 26),
+        energy_kcal=1200.5,
+        protein_g=48.0,
+        energy_pct=80.0,
+        protein_pct=None,
+        recorded_meals=2,
+        unrecorded_meals=1,
+        npo_meals=0,
+        target=DailyTarget(energy_kcal=1500.0, protein_g=60.0, source=TargetSource.KDRI),
+    )
+
+
+def test_daily_intake_columns_names_and_values():
+    assert daily_intake_columns("p01", date(2026, 11, 26), _daily_intake()) == {
+        "patient_id": "p01",
+        "date": "2026-11-26",
+        "energy_kcal": 1200.5,
+        "protein_g": 48.0,
+        "energy_pct": 80.0,
+        "protein_pct": None,
+        "recorded_meals": 2,
+        "unrecorded_meals": 1,
+        "npo_meals": 0,
+    }
+
+
+def test_alert_columns_encodes_period_evidence_and_nutrients():
+    alert = AlertResult(
+        level=AlertLevel.WARNING,
+        nutrients=(Nutrient.ENERGY, Nutrient.PROTEIN),
+        period_start=date(2026, 11, 24),
+        period_end=date(2026, 11, 26),
+        evidence=EVIDENCE,
+        unrecorded_meals=1,
+    )
+    columns = alert_columns("a1", "p01", "2026-11-26T23:59:59", alert)
+    assert list(columns) == [
+        "alert_id",
+        "patient_id",
+        "evaluated_at",
+        "level",
+        "basis_period",
+        "basis_values",
+        "nutrients",
+        "unrecorded_meals",
+    ]
+    assert columns["alert_id"] == "a1"
+    assert columns["patient_id"] == "p01"
+    assert columns["evaluated_at"] == "2026-11-26T23:59:59"
+    assert columns["level"] == str(AlertLevel.WARNING)
+    assert columns["basis_period"] == "2026-11-24~2026-11-26"
+    assert columns["basis_values"] == evidence_to_json(EVIDENCE)
+    assert columns["nutrients"] == nutrients_to_json((Nutrient.ENERGY, Nutrient.PROTEIN))
+    assert columns["unrecorded_meals"] == 1
+
+
+def test_alert_columns_without_period_has_null_basis_period():
+    alert = AlertResult(
+        level=AlertLevel.NONE,
+        nutrients=(),
+        period_start=None,
+        period_end=None,
+        evidence=(),
+        unrecorded_meals=0,
+    )
+    columns = alert_columns("a2", "p01", "2026-11-26T08:00:00", alert)
+    assert columns["basis_period"] is None
+    assert columns["nutrients"] == "[]"

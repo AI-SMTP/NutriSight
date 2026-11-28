@@ -149,6 +149,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> uploaded
+  note right of uploaded: 앱은 쓰지 않고 재기동 복구에서만 읽는다(제안)
   uploaded --> waiting_baseline: 기준 사진 없음
   waiting_baseline --> queued: 기준 사진 업로드됨
   uploaded --> queued
@@ -167,10 +168,10 @@ stateDiagram-v2
 
 | `status` | 뜻 | `meal_orders.record_status` | 화면 ④ 표시 |
 | --- | --- | --- | --- |
-| `uploaded` | 저장됨, 작업 등록 전 | `pending` | 업로드됨 |
+| `uploaded` | 저장됨, 작업 등록 전. 앱은 쓰지 않고 재기동 복구에서만 읽는다(제안) | `pending` | 업로드됨 |
 | `waiting_baseline` | 그 끼니의 기준 사진이 없어 보류 | `pending` | 기준 사진 대기 |
 | `queued` | 분석 대기열에 있음 | `pending` | 대기 중 |
-| `analyzing` | 처리 중. `stage`가 지금 단계를 나타낸다: `intake`(섭취 추정) → `nutrition`(영양 계산) → `alert`(경고 평가) → `recommendation`(처방 추천, 경고 수준이 올라갈 때만) | `pending` | 단계별 진행 표시 |
+| `analyzing` | 처리 중. `stage`가 지금 단계를 나타낸다: `intake`(섭취 추정) → `nutrition`(영양 계산) → `alert`(경고 평가) → `recommendation`(처방 추천, 경고 수준이 올라갈 때만) | `pending` (`stage = recommendation`이면 `recorded`) | 단계별 진행 표시 |
 | `done` | 4단계 완료. 일부 칸이 판단 불가여도 `done`이다. `outcome`에 결과(`no_change` / `alert_changed` / `warning_raised`)를 남긴다. | `recorded` | 완료 (판단 불가 칸 수, `outcome`) |
 | `not_determinable` | 사진 전체가 판단 불가 (식판이 아님, 심하게 흐림 등). 섭취 추정 단계에서 끝난다. | `not_determinable` | 판단 불가 · 재촬영 요청 |
 | `failed` | 외부 호출 실패, 시간 초과, 단계 처리 오류. `error`에 단계 이름과 사유를 붙인다 (예: `intake: VLM timeout`). | `failed` | 실패 (단계·사유) · 재시도 버튼 |
@@ -180,7 +181,7 @@ stateDiagram-v2
 - **추천 생성 실패는 사진을 `failed`로 만들지 않는다.** 섭취 기록과 경고는 이미 저장됐으므로 사진은 `done`으로 끝내고, `recommendations.status = failed`로 기록해 카드 자리에 실패를 표시한다 (12절).
 - 재시도는 섭취 추정 단계부터 다시 한다.
 - 기준 식전 사진은 분석하지 않으므로 `stage`·`outcome`을 쓰지 않는다.
-- 서버를 다시 켜면 `queued`·`analyzing`으로 남은 사진을 대기열에 다시 넣는다.
+- 서버를 다시 켜면 `uploaded`·`queued`·`analyzing`으로 남은 현재 식후 사진을 대기열에 다시 넣는다. `analyzing`이고 `stage = recommendation`이면 다시 분석하지 않고 `done`(`warning_raised`)으로 끝내며, 만들어지지 못한 추천은 앱 시작 때 따로 복구한다(제안).
 
 ## 5. 섭취 추정 인터페이스 (VLM 무관)
 
@@ -315,13 +316,20 @@ class IntakeEstimator(Protocol):
 
 ### 8-1. 시스템 이벤트 스트림
 
-`GET /api/events` — 화면 ③④가 `EventSource`로 구독한다. 화면 ①②는 자기가 올린 사진 상태만 보면 되므로 같은 스트림을 구독하고 자기 `photo_id`만 골라 쓴다.
+`GET /api/events` — 화면 ③④가 `EventSource`로 구독한다. 화면 ①②도 같은 스트림을 구독하고, 이벤트의 `meal_plan_id`가 보고 있는 끼니와 같으면 자기 끼니의 `meal_plan_id`로 골라 다시 읽는다(제안). 사진 ID가 아니라 끼니 단위로 거르므로 다른 사용자의 업로드도 반영된다.
 
 ```
 event: photo.status_changed
-id: 1042
-data: {"photo_id": "p_81", "patient_id": "NS07", "meal_plan_id": "2026-11-27_lunch_general", "meal_order_id": "NS07_2026-11-27_lunch", "status": "analyzing", "stage": "intake", "at": "2026-11-27T12:31:05+09:00"}
+data: {"photo_id": "p_81", "kind": "post", "patient_id": "NS07", "meal_plan_id": "2026-11-27_lunch_general", "meal_order_id": "NS07_2026-11-27_lunch", "status": "analyzing", "stage": "intake", "outcome": null, "at": "2026-11-27T12:31:05.000000"}
 ```
+
+`photo.status_changed`의 데이터 필드는 `photo_id`·`kind`·`patient_id`·`meal_plan_id`·`meal_order_id`·`status`·`stage`·`outcome`·`at`이다(제안). 이벤트 `id`는 보내지 않는다.
+
+| `kind` | 발행 경우 | `patient_id`·`meal_order_id` | `stage`·`outcome` |
+| --- | --- | --- | --- |
+| `baseline` | 기준 식전 사진 저장 직후(`status = done`) | `null` | `null` |
+| `post` | 식후 사진 등록·재시도·기준 사진 교체로 다시 대기열에 들어갈 때(`queued`·`waiting_baseline`) | 값 있음 | `null` |
+| `post` | 처리 중 단계가 바뀌거나 끝날 때(`analyzing`·`done`·`not_determinable`·`failed`) | 값 있음 | 그 시점 값 |
 
 | 이벤트 | 발행 시점 | 화면 |
 | --- | --- | --- |
@@ -353,12 +361,13 @@ data: {"photo_id": "p_81", "patient_id": "NS07", "meal_plan_id": "2026-11-27_lun
 | 메서드 · 경로 | 화면 | 하는 일 |
 | --- | --- | --- |
 | `GET /api/meals/{date}/{meal}` | ①② | 그 끼니의 배식 계획(칸 배치), 기준 사진 여부. 파일럿은 식사 종류가 `general` 하나라 경로에 두지 않는다. |
-| `POST /api/meals/{date}/{meal}/baseline` | ① | 기준 식전 사진 업로드 |
+| `GET /api/meta` | ①② | 시연일(`demo_date`) |
+| `POST /api/meals/{date}/{meal}/baseline` | ① | 기준 식전 사진 업로드 → `201`. 파일이 크기 상한(`UPLOAD_MAX_BYTES`, 기본 10MiB)을 넘으면 `413`, 시연일 끼니가 아니면 `409`, 이미지가 아니면 `422` (제안) |
 | `GET /api/patients` | ②③ | 환자 목록과 경고 수준 |
 | `GET /api/patients/{id}` | ③ | 환자 요약 카드: 기본 정보, 최근 체중과 변화, 현재 목표와 출처, 최근 평가 |
-| `POST /api/photos` | ② | 식후 사진 업로드 (환자, 날짜·끼니) → `202`. 그 끼니의 발주가 없거나 `ordered`가 아니면(금식·취소) `409` |
+| `POST /api/photos` | ② | 식후 사진 업로드 (환자, 날짜·끼니) → `202`. 크기 상한을 넘으면 `413`. 시연일 끼니가 아님, 그 끼니의 발주가 없음, `ordered`가 아님(금식·취소), 기록 상태가 `not_recorded`·`not_determinable`이 아님(처리 중·실패·완료)이면 `409`. 이미지가 아니거나 `patient_id`가 64자를 넘으면 `422` (제안) |
 | `GET /api/photos?date=&meal=` | ④ | 사진별 처리 상태(`status`·`stage`·`outcome`·`error`) |
-| `POST /api/photos/{id}/retry` | ④ | `failed` 사진 재분석 |
+| `POST /api/photos/{id}/retry` | ④ | `failed` 사진 재분석 → `202`. 사진 없음 `404`, `failed`가 아니거나 현재 사진이 아니면 `409`, ID가 64자를 넘으면 `422` (제안) |
 | `POST /api/meal-orders/{id}/staff-zero` | ② | 전량 거부·전량 미섭취 확인 (`reason`: `refused` / `not_eaten`) → 모든 칸 0%, 근거 `staff` |
 | `GET /api/patients/{id}/intake?days=14` | ③ | 일별 섭취 추이, 그날 목표, 기록·미기록·금식 끼니 수, 처방 시점 |
 | `GET /api/patients/{id}/alert` | ③ | 현재 경고 수준과 근거 |

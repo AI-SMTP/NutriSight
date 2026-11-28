@@ -26,9 +26,8 @@ from app.nutrition.types import (
     RecordStatus,
 )
 from app.storage.codec import (
-    evidence_to_json,
-    format_basis_period,
-    nutrients_to_json,
+    alert_columns,
+    daily_intake_columns,
     quality_issues_to_json,
     strings_to_json,
 )
@@ -362,36 +361,13 @@ def _meals_by_patient_day(
 
 
 def _daily_row(result: PatientDay) -> Row:
-    on, intake = result.day.isoformat(), result.intake
     return (
-        f"{result.patient_id} {on}",
-        {
-            "patient_id": result.patient_id,
-            "date": on,
-            "energy_kcal": intake.energy_kcal,
-            "protein_g": intake.protein_g,
-            "energy_pct": intake.energy_pct,
-            "protein_pct": intake.protein_pct,
-            "recorded_meals": intake.recorded_meals,
-            "unrecorded_meals": intake.unrecorded_meals,
-            "npo_meals": intake.npo_meals,
-        },
+        f"{result.patient_id} {result.day.isoformat()}",
+        daily_intake_columns(result.patient_id, result.day, result.intake),
     )
 
 
 def _alert_row(result: PatientDay) -> Row:
-    on, alert = result.day.isoformat(), result.alert
-    alert_id = f"alert_{result.patient_id}_{on}"
-    return (
-        alert_id,
-        {
-            "alert_id": alert_id,
-            "patient_id": result.patient_id,
-            "evaluated_at": f"{on}T{SEED_ALERT_TIME}",
-            "level": str(alert.level),
-            "basis_period": format_basis_period(alert.period_start, alert.period_end),
-            "basis_values": evidence_to_json(alert.evidence),
-            "nutrients": nutrients_to_json(alert.nutrients),
-            "unrecorded_meals": alert.unrecorded_meals,
-        },
-    )
+    alert_id = f"alert_{result.patient_id}_{result.day.isoformat()}"
+    evaluated_at = f"{result.day.isoformat()}T{SEED_ALERT_TIME}"
+    return (alert_id, alert_columns(alert_id, result.patient_id, evaluated_at, result.alert))

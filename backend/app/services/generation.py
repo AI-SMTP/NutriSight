@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Literal, overload
 
 from app.events.bus import Event
-from app.nutrition.types import AlertLevel, NutritionEngine
+from app.nutrition.types import AlertLevel, NutritionEngine, is_rise
 from app.recommender.generator_types import (
     GeneratedCard,
     GenerationError,
@@ -47,12 +47,6 @@ RECOMMENDATION_ID_PREFIX = "rec_"
 SUMMARY_DAYS = 14  # 생성기 입력 요약 기간(포트 `get_intake_summary(patient_id, 14, 시연일)`과 같다)
 GenerationMode = Literal["manual", "auto"]
 _MODES: frozenset[str] = frozenset({"manual", "auto"})
-# 경고 수준 순서(none < caution < warning). 이전 수준 `None`(판정 없음)은 `NONE`과 같다.
-_LEVEL_RANK: dict[AlertLevel, int] = {
-    AlertLevel.NONE: 0,
-    AlertLevel.CAUTION: 1,
-    AlertLevel.WARNING: 2,
-}
 
 
 class PatientLocks:
@@ -254,12 +248,6 @@ def read_alert_level(conn: sqlite3.Connection, patient_id: str, alert_id: str) -
     return row.level
 
 
-def _is_rise(previous_level: AlertLevel | None, level: AlertLevel) -> bool:
-    """`level`이 `previous_level`보다 높은가. `None`은 `NONE`으로 본다."""
-    previous = AlertLevel.NONE if previous_level is None else previous_level
-    return _LEVEL_RANK[level] > _LEVEL_RANK[previous]
-
-
 async def on_alert_evaluated(
     patient_id: str,
     previous_level: AlertLevel | None,
@@ -281,6 +269,6 @@ async def on_alert_evaluated(
         partial(read_alert_level, patient_id=patient_id, alert_id=alert_id),
         mode="read",
     )
-    if not _is_rise(previous_level, level):
+    if not is_rise(previous_level, level):
         return None
     return await create_recommendation(patient_id, mode="auto", deps=deps)

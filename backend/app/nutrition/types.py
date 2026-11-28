@@ -53,6 +53,24 @@ class AlertLevel(StrEnum):
     WARNING = "warning"
 
 
+# 경고 수준 순서(none < caution < warning)의 단일 기준.
+_ALERT_RANK: dict[AlertLevel, int] = {
+    AlertLevel.NONE: 0,
+    AlertLevel.CAUTION: 1,
+    AlertLevel.WARNING: 2,
+}
+
+
+def alert_rank(level: AlertLevel | None) -> int:
+    """`none < caution < warning` 순위. `None`(판정 없음)은 `none`과 같다."""
+    return _ALERT_RANK[AlertLevel.NONE if level is None else level]
+
+
+def is_rise(previous_level: AlertLevel | None, level: AlertLevel) -> bool:
+    """`level`이 `previous_level`보다 높은가. `None`은 `none`으로 본다."""
+    return alert_rank(level) > alert_rank(previous_level)
+
+
 class Nutrient(StrEnum):
     ENERGY = "energy"
     PROTEIN = "protein"
