@@ -32,7 +32,13 @@ export default tseslint.config(
   },
   {
     // 설정 파일과 E2E 테스트는 Node에서 돈다(브라우저 안 코드는 page.evaluate 콜백뿐이다)
-    files: ["vite.config.ts", "playwright.config.ts", "tests/e2e/**/*.ts"],
+    files: [
+      "vite.config.ts",
+      "playwright.config.ts",
+      "playwright.real.config.ts",
+      "tests/e2e/**/*.ts",
+      "tests/e2e-real/**/*.ts",
+    ],
     languageOptions: { globals: globals.node },
   },
 );
