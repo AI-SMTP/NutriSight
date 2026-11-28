@@ -12,9 +12,15 @@ from collections.abc import Iterable
 from dataclasses import asdict, fields
 from datetime import date
 
-from app.nutrition.types import AlertResult, DailyIntake, RecordStatus
+from app.nutrition.types import AlertResult, DailyIntake, OrderStatus, RecordStatus
 from app.storage.codec import alert_columns, daily_intake_columns, quality_issues_to_json
-from app.storage.records import PhotoInsert, PhotoRow, PhotoStatusRow, SlotIntakeRow
+from app.storage.records import (
+    PhotoInsert,
+    PhotoRow,
+    PhotoStatusRow,
+    PlanOrderRow,
+    SlotIntakeRow,
+)
 
 _PHOTO_COLUMNS = tuple(f.name for f in fields(PhotoInsert))
 _PHOTO_SELECT = ", ".join(f"ph.{name}" for name in _PHOTO_COLUMNS)
@@ -124,6 +130,54 @@ def first_order_date(conn: sqlite3.Connection, patient_id: str) -> date | None:
         (patient_id,),
     ).fetchone()
     return None if row[0] is None else date.fromisoformat(row[0])
+
+
+_PLAN_ORDER_SELECT = (
+    "SELECT o.meal_order_id, o.patient_id, pt.display_name, pt.room, o.order_status, "
+    "o.record_status, o.staff_zero_reason, ph.photo_id AS post_photo_id, "
+    "ph.status AS post_status, ph.stage AS post_stage "
+    "FROM meal_orders AS o "
+    "JOIN patients AS pt ON pt.patient_id = o.patient_id "
+    "LEFT JOIN photos AS ph ON ph.photo_id = o.post_photo_id "
+)
+
+
+def _plan_order(row: sqlite3.Row) -> PlanOrderRow:
+    values = dict(row)
+    return PlanOrderRow(
+        **{
+            **values,
+            "order_status": OrderStatus(values["order_status"]),
+            "record_status": RecordStatus(values["record_status"]),
+        }
+    )
+
+
+def list_plan_orders(conn: sqlite3.Connection, meal_plan_id: str) -> tuple[PlanOrderRow, ...]:
+    """그 계획의 발주 전체, `patient_id` 순. 환자 표시 이름·병실과 현재 식후 사진 요약을 붙인다."""
+    rows = conn.execute(
+        f"{_PLAN_ORDER_SELECT}WHERE o.meal_plan_id = ? ORDER BY o.patient_id", (meal_plan_id,)
+    ).fetchall()
+    return tuple(_plan_order(row) for row in rows)
+
+
+def get_plan_order(
+    conn: sqlite3.Connection, meal_plan_id: str, patient_id: str
+) -> PlanOrderRow | None:
+    """그 계획에서 그 환자의 발주. 없으면 None."""
+    row = conn.execute(
+        f"{_PLAN_ORDER_SELECT}WHERE o.meal_plan_id = ? AND o.patient_id = ?",
+        (meal_plan_id, patient_id),
+    ).fetchone()
+    return None if row is None else _plan_order(row)
+
+
+def set_plan_baseline(conn: sqlite3.Connection, meal_plan_id: str, photo_id: str) -> None:
+    """배식 계획의 현재 기준 사진을 바꾼다. 이전 기준 사진 행은 남는다."""
+    conn.execute(
+        "UPDATE meal_plans SET baseline_photo_id = ? WHERE meal_plan_id = ?",
+        (photo_id, meal_plan_id),
+    )
 
 
 def set_order_photo(

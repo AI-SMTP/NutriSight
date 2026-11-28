@@ -215,3 +215,22 @@ class PhotoStatusRow:
     error: str | None
     uploaded_at: str
     updated_at: str
+
+
+@dataclass(frozen=True)
+class PlanOrderRow:
+    """배식 계획의 발주 한 건과 환자 표시 이름·병실, 현재 식후 사진 요약 (끼니 조회, 스펙 3.3).
+
+    현재 식후 사진이 없으면 `post_photo_id`·`post_status`·`post_stage`가 모두 None이다.
+    """
+
+    meal_order_id: str
+    patient_id: str
+    display_name: str
+    room: str | None
+    order_status: OrderStatus
+    record_status: RecordStatus
+    staff_zero_reason: str | None  # refused, not_eaten
+    post_photo_id: str | None
+    post_status: str | None
+    post_stage: str | None
