@@ -13,7 +13,12 @@ from app.intake.types import SlotStatus
 from app.nutrition.engine import RuleBasedNutritionEngine
 from app.nutrition.kdri import KDRI_2025, kdri_target
 from app.nutrition.types import (
+    DailyTarget,
+    MealRecord,
+    MealType,
+    OrderStatus,
     PatientProfile,
+    RecordStatus,
     Sex,
     SlotIntake,
     SlotNutrition,
@@ -21,7 +26,11 @@ from app.nutrition.types import (
     TargetSource,
     WeightRecord,
 )
-from tests.contracts.nutrition import build_incomplete_slot_intakes, build_plan_slots
+from tests.contracts.nutrition import (
+    build_incomplete_slot_intakes,
+    build_meal_record,
+    build_plan_slots,
+)
 
 
 @pytest.mark.parametrize(
@@ -447,3 +456,225 @@ def test_daily_target_ignores_older_invalid_weight(engine: RuleBasedNutritionEng
     assert result.energy_kcal == pytest.approx(1500.0)
     assert result.protein_g == pytest.approx(50.0)
     assert result.source is TargetSource.ESPEN_WEIGHT
+
+
+DAY = date(2026, 11, 20)
+TARGET_1500 = DailyTarget(energy_kcal=1500.0, protein_g=55.0, source=TargetSource.KDRI)
+
+
+def _unrecorded(status: RecordStatus, meal: MealType) -> MealRecord:
+    return build_meal_record(OrderStatus.ORDERED, status, meal=meal)
+
+
+def test_daily_intake_refused_meal_counts_zero_with_each_status_once(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """가이드 6절: 전량 거부 1끼, 미기록 1끼, 금식 1끼 → 합계·환산율 0, 건수 각 1."""
+    meals = (
+        build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 0.0, 0.0),
+        _unrecorded(RecordStatus.NOT_RECORDED, MealType.LUNCH),
+        build_meal_record(OrderStatus.NPO, RecordStatus.NOT_RECORDED, meal=MealType.DINNER),
+    )
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal == pytest.approx(0.0)
+    assert result.protein_g == pytest.approx(0.0)
+    assert result.energy_pct == pytest.approx(0.0)
+    assert result.protein_pct == pytest.approx(0.0)
+    assert (result.recorded_meals, result.unrecorded_meals, result.npo_meals) == (1, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("meals", "unrecorded_meals", "npo_meals"),
+    [
+        (
+            (
+                _unrecorded(RecordStatus.NOT_RECORDED, MealType.BREAKFAST),
+                _unrecorded(RecordStatus.NOT_DETERMINABLE, MealType.LUNCH),
+                _unrecorded(RecordStatus.FAILED, MealType.DINNER),
+            ),
+            3,
+            0,
+        ),
+        (
+            (
+                build_meal_record(OrderStatus.NPO, RecordStatus.NOT_RECORDED),
+                build_meal_record(
+                    OrderStatus.CANCELLED, RecordStatus.NOT_RECORDED, meal=MealType.LUNCH
+                ),
+                build_meal_record(OrderStatus.NPO, RecordStatus.NOT_RECORDED, meal=MealType.DINNER),
+            ),
+            0,
+            3,
+        ),
+    ],
+    ids=["all_unrecorded", "all_npo_or_cancelled"],
+)
+def test_daily_intake_without_recorded_meals_returns_none_totals(
+    engine: RuleBasedNutritionEngine,
+    meals: tuple[MealRecord, ...],
+    unrecorded_meals: int,
+    npo_meals: int,
+) -> None:
+    """가이드 6절: 전부 미기록 또는 전부 금식 → 합계·환산율 None, 해당 건수 3."""
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal is None
+    assert result.protein_g is None
+    assert result.energy_pct is None
+    assert result.protein_pct is None
+    assert result.recorded_meals == 0
+    assert result.unrecorded_meals == unrecorded_meals
+    assert result.npo_meals == npo_meals
+
+
+def test_daily_intake_scales_single_recorded_meal_to_three_meals_without_cap(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """가이드 6절: 목표 1,500 kcal, 유일한 기록 끼니 600 kcal → 합계 600, 120%."""
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),)
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal == pytest.approx(600.0)
+    assert result.energy_pct == pytest.approx(120.0)
+
+
+def test_daily_intake_does_not_round_pct(engine: RuleBasedNutritionEngine) -> None:
+    """600 kcal·20 g / 1,500 kcal·55 g → 단백질 % 109.0909... (반올림 없음)."""
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),)
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.protein_g == pytest.approx(20.0)
+    assert result.protein_pct == pytest.approx(20.0 * 3 / 55.0 * 100.0, rel=1e-6)
+    assert result.protein_pct == pytest.approx(109.0909, rel=1e-6)
+
+
+def test_daily_intake_averages_over_recorded_meals(engine: RuleBasedNutritionEngine) -> None:
+    """기록 2끼 합계 900 kcal → 900 × 3 ÷ 2 ÷ 1,500 × 100 = 90%."""
+    meals = (
+        build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 400.0, 10.0),
+        build_meal_record(
+            OrderStatus.ORDERED, RecordStatus.RECORDED, 500.0, 12.0, meal=MealType.LUNCH
+        ),
+    )
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal == pytest.approx(900.0)
+    assert result.protein_g == pytest.approx(22.0)
+    assert result.energy_pct == pytest.approx(90.0)
+    assert result.protein_pct == pytest.approx(22.0 * 3 / 2 / 55.0 * 100.0)
+    assert result.recorded_meals == 2
+
+
+@pytest.mark.parametrize(
+    ("energy_kcal_est", "protein_g_est"),
+    [(None, 20.0), (600.0, None)],
+    ids=["missing_energy", "missing_protein"],
+)
+def test_daily_intake_recorded_meal_missing_estimate_raises(
+    engine: RuleBasedNutritionEngine,
+    energy_kcal_est: float | None,
+    protein_g_est: float | None,
+) -> None:
+    """가이드 6절: `recorded`인데 추정치가 없음 → `ValueError` (스펙 Open Question 1)."""
+    meals = (
+        build_meal_record(
+            OrderStatus.ORDERED, RecordStatus.RECORDED, energy_kcal_est, protein_g_est
+        ),
+    )
+
+    with pytest.raises(ValueError, match="추정치"):
+        engine.daily_intake(DAY, meals, TARGET_1500)
+
+
+def test_daily_intake_pending_meal_is_excluded_from_totals_and_counts(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """`ordered` + `pending` → 합계 제외, 어느 건수에도 세지 않음."""
+    meals = (
+        build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),
+        build_meal_record(
+            OrderStatus.ORDERED, RecordStatus.PENDING, 999.0, 99.0, meal=MealType.LUNCH
+        ),
+    )
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal == pytest.approx(600.0)
+    assert result.energy_pct == pytest.approx(120.0)
+    assert (result.recorded_meals, result.unrecorded_meals, result.npo_meals) == (1, 0, 0)
+
+
+def test_daily_intake_only_pending_counts_nothing(engine: RuleBasedNutritionEngine) -> None:
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.PENDING),)
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal is None
+    assert (result.recorded_meals, result.unrecorded_meals, result.npo_meals) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("energy_kcal", "protein_g"),
+    [(0.0, 55.0), (1500.0, 0.0), (-1.0, 55.0), (1500.0, -1.0)],
+    ids=["zero_energy", "zero_protein", "negative_energy", "negative_protein"],
+)
+def test_daily_intake_non_positive_target_raises(
+    engine: RuleBasedNutritionEngine, energy_kcal: float, protein_g: float
+) -> None:
+    """스펙 3.7: 목표 kcal 0 → `ValueError` (단백질 목표 0·음수도 같음)."""
+    target = DailyTarget(energy_kcal=energy_kcal, protein_g=protein_g, source=TargetSource.KDRI)
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),)
+
+    with pytest.raises(ValueError, match="0 이하"):
+        engine.daily_intake(DAY, meals, target)
+
+
+def test_daily_intake_non_positive_target_raises_without_recorded_meals(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """목표 검사는 계산 전에 한다. 기록 끼니가 없어도 `ValueError`."""
+    target = DailyTarget(energy_kcal=0.0, protein_g=55.0, source=TargetSource.KDRI)
+
+    with pytest.raises(ValueError, match="0 이하"):
+        engine.daily_intake(DAY, (), target)
+
+
+def test_daily_intake_returns_given_date_and_target(engine: RuleBasedNutritionEngine) -> None:
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),)
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.on == DAY
+    assert result.target is TARGET_1500
+
+
+def test_daily_intake_counts_duplicate_meal_as_given(engine: RuleBasedNutritionEngine) -> None:
+    """같은 끼니가 두 번 들어와도 그대로 센다. 끼니 종류는 집계에 쓰지 않는다."""
+    meal = build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0)
+
+    result = engine.daily_intake(DAY, (meal, meal), TARGET_1500)
+
+    assert result.energy_kcal == pytest.approx(1200.0)
+    assert result.recorded_meals == 2
+    assert result.energy_pct == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize("order_status", [OrderStatus.NPO, OrderStatus.CANCELLED])
+def test_daily_intake_npo_meal_counts_as_npo_whatever_record_status(
+    engine: RuleBasedNutritionEngine, order_status: OrderStatus
+) -> None:
+    """`npo`·`cancelled`는 기록 상태가 `recorded`여도 `npo_meals`만 세고 합계에 넣지 않는다."""
+    meals = (
+        build_meal_record(order_status, RecordStatus.RECORDED, 600.0, 20.0),
+        build_meal_record(order_status, RecordStatus.RECORDED, None, None, meal=MealType.LUNCH),
+    )
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_kcal is None
+    assert (result.recorded_meals, result.unrecorded_meals, result.npo_meals) == (0, 0, 2)

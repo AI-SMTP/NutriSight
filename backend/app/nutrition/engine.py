@@ -12,9 +12,13 @@ from datetime import date
 from app.intake.types import SlotStatus
 from app.nutrition.kdri import kdri_target
 from app.nutrition.types import (
+    DailyIntake,
     DailyTarget,
     MealNutrients,
+    MealRecord,
+    OrderStatus,
     PatientProfile,
+    RecordStatus,
     SlotIntake,
     SlotNutrition,
     TargetRecord,
@@ -25,6 +29,18 @@ from app.nutrition.types import (
 # ESPEN 체중 기반 하루 목표 계수 (가이드 3절)
 ESPEN_ENERGY_KCAL_PER_KG = 30.0
 ESPEN_PROTEIN_G_PER_KG = 1.0
+
+# 하루 환산 기준 끼니 수와 백분율 배수 (가이드 4절)
+MEALS_PER_DAY = 3
+PCT_SCALE = 100.0
+
+# 금식·취소로 배식하지 않은 끼니 발주 상태
+_NPO_STATUSES = frozenset({OrderStatus.NPO, OrderStatus.CANCELLED})
+
+# 발주됐지만 섭취량을 얻지 못한 끼니 상태 (스펙 3.4)
+_UNRECORDED_STATUSES = frozenset(
+    {RecordStatus.NOT_RECORDED, RecordStatus.NOT_DETERMINABLE, RecordStatus.FAILED}
+)
 
 
 class RuleBasedNutritionEngine:
@@ -92,6 +108,51 @@ class RuleBasedNutritionEngine:
 
         return kdri_target(profile.sex, on.year - profile.birth_year)
 
+    def daily_intake(
+        self,
+        on: date,
+        meals: tuple[MealRecord, ...],
+        target: DailyTarget,
+    ) -> DailyIntake:
+        """끼니 상태별로 집계하고 기록 끼니를 3끼로 환산한 목표 대비 %를 낸다.
+
+        `ordered`+`recorded`는 합계와 `recorded_meals`, `ordered`+미기록·판단 불가·실패는
+        `unrecorded_meals`, `npo`·`cancelled`는 `npo_meals`에 센다. `pending`은 세지 않는다.
+        목표 kcal·g가 0 이하이거나 `recorded` 끼니의 추정치가 없으면 `ValueError`.
+        기록 끼니가 없으면 합계와 %는 None이다.
+        """
+        if target.energy_kcal <= 0 or target.protein_g <= 0:
+            raise ValueError(
+                f"{on} 하루 목표가 0 이하다: {target.energy_kcal} kcal, {target.protein_g} g"
+            )
+
+        recorded = tuple(
+            meal
+            for meal in meals
+            if meal.order_status == OrderStatus.ORDERED
+            and meal.record_status == RecordStatus.RECORDED
+        )
+        unrecorded_meals = sum(
+            1
+            for meal in meals
+            if meal.order_status == OrderStatus.ORDERED
+            and meal.record_status in _UNRECORDED_STATUSES
+        )
+        npo_meals = sum(1 for meal in meals if meal.order_status in _NPO_STATUSES)
+
+        energy_kcal, protein_g = _recorded_totals(on, recorded)
+        return DailyIntake(
+            on=on,
+            energy_kcal=energy_kcal,
+            protein_g=protein_g,
+            energy_pct=_scaled_pct(energy_kcal, len(recorded), target.energy_kcal),
+            protein_pct=_scaled_pct(protein_g, len(recorded), target.protein_g),
+            recorded_meals=len(recorded),
+            unrecorded_meals=unrecorded_meals,
+            npo_meals=npo_meals,
+            target=target,
+        )
+
 
 def _latest_on_or_before[T](
     records: tuple[T, ...], record_date: Callable[[T], date], on: date
@@ -107,6 +168,32 @@ def _latest_on_or_before[T](
         if current <= on and (best_date is None or current >= best_date):
             best, best_date = record, current
     return best
+
+
+def _recorded_totals(
+    on: date, recorded: tuple[MealRecord, ...]
+) -> tuple[float | None, float | None]:
+    """기록 끼니의 에너지·단백질 합계. 기록 끼니가 없으면 (None, None).
+
+    추정치가 None인 기록 끼니가 있으면 `ValueError` (스펙 Open Question 1).
+    """
+    if not recorded:
+        return None, None
+    energy_kcal = 0.0
+    protein_g = 0.0
+    for meal in recorded:
+        if meal.energy_kcal_est is None or meal.protein_g_est is None:
+            raise ValueError(f"{on} {meal.meal} 기록 끼니에 영양 추정치가 없다")
+        energy_kcal += meal.energy_kcal_est
+        protein_g += meal.protein_g_est
+    return energy_kcal, protein_g
+
+
+def _scaled_pct(total: float | None, recorded_meals: int, target: float) -> float | None:
+    """기록 끼니 합계를 3끼로 환산한 목표 대비 %. 합계가 없거나 기록 끼니가 0이면 None."""
+    if total is None or recorded_meals == 0:
+        return None
+    return total * MEALS_PER_DAY / recorded_meals / target * PCT_SCALE
 
 
 def _espen_target(weight: WeightRecord) -> DailyTarget:
