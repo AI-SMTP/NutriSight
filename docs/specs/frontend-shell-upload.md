@@ -1,16 +1,16 @@
 # 프론트엔드 골격과 업로드 화면
 
-> `frontend/` Vite + React 골격, OpenAPI 타입 생성, 화면 ①②가 쓰는 임시 API 계약(`provisional.ts`)과 MSW 모의, 기준 식전·식후 사진 업로드 화면, 빌드 결과의 FastAPI 정적 제공 (팀 제안안 기준).
+> `frontend/` Vite + React 골격, OpenAPI 타입 생성, 화면 ①②가 쓰는 API 계약(`provisional.ts`, 생성 클라이언트 호출)과 MSW 모의, 기준 식전·식후 사진 업로드 화면, 빌드 결과의 FastAPI 정적 제공 (팀 제안안 기준).
 
 ## 개요
 
 `frontend/`는 pnpm · Vite · React · TypeScript(strict) 프로젝트다. 화면 ①(영양사, 기준 식전 사진 업로드)과 ②(요양보호사, 식후 사진 업로드와 업로드 현황), 역할 선택(`/`), API 없이 동작하는 촬영 확인(`/camera-check`)을 담는다.
 
-실제 업로드·조회 API와 `GET /api/events` SSE는 아직 백엔드에 없다(후속 구현 토픽 T3). 그래서 화면이 쓰는 API의 요청·응답 모양을 `src/api/provisional.ts` 한 파일에 임시 계약으로 두고, 개발 모드에서는 MSW(Mock Service Worker)가 이 계약을 메모리 상태로 모의한다. 화면 코드는 `fetch`를 직접 부르지 않고 이 파일의 함수만 부른다. T3이 실제 라우터를 만들면 이 파일의 함수 본문과 타입만 바꿔 연결한다.
+화면이 쓰는 업로드·조회 API와 `GET /api/events` SSE는 백엔드에 있다(사진 파이프라인 토픽에서 구현). 화면 코드는 `fetch`를 직접 부르지 않고 `src/api/provisional.ts`의 함수만 부르며, 이 함수들은 생성 타입 기반 `apiClient`(openapi-fetch)로 실제 API를 부른다. 백엔드 없이 개발할 때는 MSW(Mock Service Worker)가 같은 계약을 메모리 상태로 모의한다. 파일 이름 `provisional.ts`는 처음 임시 계약으로 만들 때의 이름이 남은 것이다.
 
 백엔드는 `pnpm build` 결과(`frontend/dist`)를 `/`에서 정적 파일로 제공하고, API 경로가 아닌 화면 주소의 HTML 요청에는 `index.html`을 돌려준다. 개발 중에는 Vite 개발 서버가 `/api`를 백엔드로 프록시한다.
 
-이 문서가 다루는 범위 밖: 실제 업로드·조회 API, SSE 서버, 사진 저장·검증, 업로드 크기 상한(T3), 화면 ③(의사)·④(처리 상태)와 재시도 버튼(T7), 디자인 후보 선택, 로그인·권한. 이 문서의 설계 결정은 모두 팀 확정이 아니라 제안이다.
+이 문서가 다루는 범위 밖: 업로드·조회 API와 SSE 서버의 구현, 사진 저장·검증, 업로드 크기 상한(사진 파이프라인 문서와 `docs/system-architecture.md` 9절), 화면 ③(의사)·④(처리 상태)와 재시도 버튼(T7), 디자인 후보 선택, 로그인·권한. 이 문서의 설계 결정은 모두 팀 확정이 아니라 제안이다.
 
 ## 구조 / 스키마
 
@@ -73,29 +73,31 @@ backend/
 | `pnpm gen:api` | 백엔드 OpenAPI를 `src/api/generated/openapi.json`으로 내보내고 `openapi-typescript`로 `schema.d.ts`를 만든다 |
 | `pnpm test` | Vitest 한 번 실행(jsdom, MSW node 서버). 커버리지는 `pnpm test --coverage` |
 | `pnpm e2e` | Playwright. `VITE_MOCK_STEPS=manual pnpm dev:mock --port 5180 --strictPort`를 웹 서버로 띄운다 |
+| `pnpm e2e:real` | Playwright(`playwright.real.config.ts`). 임시 `VAR_DIR`로 실제 백엔드(포트 8791)와 프록시 모드 Vite(포트 5181)를 띄워 `tests/e2e-real/`을 실행한다. 저장소의 `var/`는 쓰지 않는다 |
 | `pnpm typecheck` · `lint` · `format` · `format:check` | `tsc -b --noEmit` · `eslint .` · `prettier --write .` · `prettier --check .` |
 | `pnpm check:bundle` · `check:bundle:mock` | 기본 빌드에 MSW·`src/mocks/`가 없는지, 모의 빌드에는 있는지 확인한다 |
 
 환경 변수: `VITE_API_MOCK`(모의 API 사용), `VITE_MOCK_STEPS`(`manual`이면 모의 처리가 첫 `analyzing`에서 멈춤), `VITE_API_TARGET`(프록시 대상), 백엔드의 `FRONTEND_DIST`(빌드 결과 위치).
 
-### 임시 API 계약
+### API 계약
 
-`src/api/provisional.ts`가 정의하는 엔드포인트다. 굵게 쓴 항목은 `docs/system-architecture.md` 9절 초안에 없는 이 토픽의 **제안 확장**이다. 이 표가 T3의 입력이다.
+`src/api/provisional.ts`가 부르는 엔드포인트다. 처음에는 이 토픽이 임시 계약으로 제안했고, 사진 파이프라인 토픽이 같은 모양으로 백엔드에 구현했다(제안). 요청·응답 타입의 기준은 생성된 `src/api/generated/openapi.json`이고, 굵게 쓴 항목은 처음 제안할 때 `docs/system-architecture.md` 9절 초안에 없던 확장이다.
 
 | 메서드 · 경로 | 요청 | 응답 | 오류 |
 | --- | --- | --- | --- |
 | **`GET /api/meta`** | — | `{demo_date: "YYYY-MM-DD"}` (T2 `seed_meta.demo_date`) | — |
 | `GET /api/meals/{date}/{meal}` | `meal`: `breakfast`·`lunch`·`dinner` | `{meal_plan_id, date, meal, slots: Slot[], baseline_photo: {photo_id, uploaded_at} \| null, `**`orders: MealOrderSummary[]`**`}` | 404 배식 계획 없음 |
-| `POST /api/meals/{date}/{meal}/baseline` | multipart `file` | 201 `{photo_id, uploaded_at}` | 404 · 413 · 422 |
-| `POST /api/photos` | multipart `file`, `patient_id`, `date`, `meal` | 202 `{photo_id, meal_order_id, status}` | 404 배식 계획·환자 없음 · 409 발주 없음·금식·취소 또는 이미 기록 중·기록된 끼니 · 413 · 422 |
-| `POST /api/meal-orders/{id}/staff-zero` | JSON `{reason: "refused" \| "not_eaten"}` | 200 `{meal_order_id, record_status: "recorded", staff_zero_reason}` | 404 발주 ID 없음 · 409 금식·취소 또는 이미 기록 중·기록된 끼니 |
-| `GET /api/events` | — | SSE. 이벤트 이름 `photo.status_changed`. 화면 ①②가 쓰는 이벤트는 이것뿐이다 | — |
+| `POST /api/meals/{date}/{meal}/baseline` | multipart `file` | 201 `{photo_id, uploaded_at}` | 404 · 409 시연일 아님 · 413 · 422 |
+| `POST /api/photos` | multipart `file`, `patient_id`, `date`, `meal` | 202 `{photo_id, meal_order_id, status}` | 404 배식 계획·환자 없음 · 409 발주 없음·금식·취소 또는 이미 기록 중·기록된 끼니 · 413 · 422(이미지 아님, `patient_id` 64자 초과) |
+| `POST /api/meal-orders/{id}/staff-zero` | JSON `{reason: "refused" \| "not_eaten"}` | 200 `{meal_order_id, record_status: "recorded", staff_zero_reason}` | 404 발주 ID 없음 · 409 금식·취소 또는 이미 기록 중·기록된 끼니 · 422 잘못된 `reason`, 발주 ID 64자 초과 |
+| `GET /api/events` | — | SSE. 화면 ①②가 쓰는 이벤트는 `photo.status_changed`뿐이다. 서버는 `intake.updated`·`alert.changed` 등도 보내지만 화면 ①②는 무시한다. OpenAPI에는 없다 | — |
 
 - 오류 본문은 FastAPI 기본(`{"detail": ...}`)을 가정한다. 화면은 `detail`이 아니라 상태 코드로 안내 문구를 고른다.
 - 상태 코드와 `ApiError.kind`의 대응: 404 `not_found`, 409 `conflict`, 413 `too_large`, 422 `invalid`, 연결 실패 `network`, 그 밖의 실패 응답 `server`. 성공 본문에 계약 필드가 없거나 끼니 조회의 `slots`·`orders`가 배열이 아니면 `server`다. 경로 조각이 `.`·`..`이면 요청을 보내지 않고 `invalid`를 던진다.
 - 업로드 요청의 파일 이름은 사용자 기기의 원래 이름이 아니라 JPEG이면 `photo.jpg`, 아니면 `photo`다.
 - 409와 404의 구분은 엔드포인트별이다. 식후 업로드는 배식 계획이나 환자가 없으면 404, 둘은 있지만 그 끼니의 발주가 없으면 409다. 전량 기록은 지정한 발주 ID가 없으면 404다. 오류 코드 필드는 두지 않는다.
-- `GET /api/events`의 경로(`EVENTS_PATH`)와 이벤트 이름(`PHOTO_STATUS_CHANGED_EVENT`)은 `provisional.ts`의 상수다.
+- `GET /api/events`의 경로(`EVENTS_PATH`)와 이벤트 이름(`PHOTO_STATUS_CHANGED_EVENT`), `PhotoStatusChangedEvent` 타입은 OpenAPI에 없으므로 `provisional.ts`에 손으로 둔다. 나머지 응답 타입은 생성 타입의 별칭이다.
+- 서버는 실패 응답의 본문을 읽기 전에 상태 코드로 `ApiError`를 분류한다. 실패 응답의 본문이 끊겨도 `network`가 아니라 상태 코드의 분류가 된다.
 
 ### 데이터 형식
 
@@ -200,22 +202,15 @@ FastAPI 내장 `fallback`은 HTML 요청이면 `/api` 경로에도 `index.html`�
 
 `pnpm gen:api`는 `uv run --frozen --directory ../backend python -m scripts.export_openapi --out ../frontend/src/api/generated/openapi.json`을 실행한 뒤 `openapi-typescript`로 `schema.d.ts`를 만든다. `--frozen`이라 `backend/uv.lock`을 바꾸지 않고, 백엔드 디렉토리에서 모듈로 실행하므로 `--out`은 그 디렉토리 기준이다. 두 생성 파일은 커밋하며 Prettier·ESLint 대상에서 뺀다. 다시 생성해도 커밋본과 차이가 없어야 한다.
 
-`api/client.ts`의 `openapi-fetch` 클라이언트는 `createClient<paths>`로 만들며 기준 URL은 현재 출처다. `fetch`는 호출마다 전역에서 찾아(MSW가 바꾼 `fetch`를 쓰기 위해) 부른다. 지금 생성 타입의 `paths`에는 `/api/health`뿐이다.
+`api/client.ts`의 `openapi-fetch` 클라이언트는 `createClient<paths>`로 만들며 기준 URL은 현재 출처다. `fetch`는 호출마다 전역에서 찾아(MSW가 바꾼 `fetch`를 쓰기 위해) 부른다. 생성 타입의 `paths`에는 화면 ①②가 쓰는 조회·업로드 경로가 모두 있다. 백엔드 라우터를 바꾸면 `pnpm gen:api`로 두 생성 파일을 다시 만들어 커밋한다.
 
-### 임시 계약과 T3 교체 절차
+### API 함수와 생성 클라이언트
 
-임시 계약은 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일의 함수(`getMeta`, `getMeal`, `uploadBaseline`, `uploadPostPhoto`, `recordStaffZero`)와 `ApiError`·`mealPlanId`만 부른다. `getMeal`은 취소 신호(`signal`)를 받으며 취소된 요청의 예외는 `ApiError`로 바꾸지 않고 그대로 던진다.
+API 함수는 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일의 함수(`getMeta`, `getMeal`, `uploadBaseline`, `uploadPostPhoto`, `recordStaffZero`)와 `ApiError`·`mealPlanId`만 부른다. `getMeal`은 취소 신호(`signal`)를 받으며 취소된 요청의 예외는 `ApiError`로 바꾸지 않고 그대로 던진다.
 
 `mealPlanId(date, meal)`은 `"<date>_<meal>_general"`(`docs/data-model.md` 3절 ID 규칙, 파일럿은 일반식 하나)이다.
 
-T3이 실제 라우터를 만들면 다음 순서로 연결한다.
-
-1. `pnpm gen:api`로 `schema.d.ts`를 다시 만든다.
-2. `provisional.ts`의 함수 본문을 `client.ts`의 `apiClient`(openapi-fetch) 호출로 바꾼다. 함수 이름·인자·반환 타입과 `ApiError` 분류는 그대로 둔다.
-3. `provisional.ts`의 타입을 생성 타입의 별칭으로 교체한다.
-4. MSW 없이 `pnpm dev`(실제 백엔드)로 화면 ①②와 E2E를 실제 API에 대해 확인한다.
-
-화면 코드는 바꾸지 않는 것을 목표로 한다.
+사진 파이프라인 토픽에서 함수 본문을 `client.ts`의 `apiClient`(openapi-fetch) 호출로, 응답 타입을 생성 타입의 별칭으로 바꿨다. 함수 이름·인자·반환 타입, `ApiError` 분류, 계약 필드 검사, 취소 신호 처리는 그대로이고 화면 코드는 바꾸지 않았다. 성공 본문은 openapi-fetch가 읽지 않게(`parseAs: "stream"`) 하고 이 파일이 읽어 계약 필드를 검사한다. 실제 백엔드에 대한 확인은 `pnpm e2e:real`이 맡는다.
 
 ### 시연일 초기화
 
@@ -257,7 +252,7 @@ T3이 실제 라우터를 만들면 다음 순서로 연결한다.
 
 **실패 처리**: 실패하면 입력(고른 사진)을 유지하고 오류 분류별 한국어 안내를 보인다. 404는 ①②가 모두, 409는 ②만(업로드·전량 기록 모두) 그 끼니를 다시 읽는다.
 
-**업로드·전량 기록 임시 규칙**: 배지가 "미기록" 또는 "재촬영 필요"인 환자만 사진 업로드와 전량 거부·미섭취를 할 수 있다. "처리 중"·"완료"인 환자를 고르면 두 동작과 사진 입력을 막고 "이미 기록 중이거나 기록된 끼니입니다"를 보인다. 로컬 제출 완료인 발주도 같다. 재촬영 필요에서 다시 올리면 새 사진이 이전 사진을 대신한다. 완료된 끼니를 고치는 기능은 없다. 서버가 같은 규칙을 409로 지킬지는 T3이 정한다.
+**업로드·전량 기록 임시 규칙**: 배지가 "미기록" 또는 "재촬영 필요"인 환자만 사진 업로드와 전량 거부·미섭취를 할 수 있다. "처리 중"·"완료"인 환자를 고르면 두 동작과 사진 입력을 막고 "이미 기록 중이거나 기록된 끼니입니다"를 보인다. 로컬 제출 완료인 발주도 같다. 재촬영 필요에서 다시 올리면 새 사진이 이전 사진을 대신한다. 완료된 끼니를 고치는 기능은 없다. 서버도 같은 규칙을 409로 지킨다(기록 상태가 `not_recorded`·`not_determinable`일 때만 식후 사진·전량 기록을 받는다, 제안).
 
 ### 오류 안내 문구
 
@@ -280,7 +275,7 @@ T3이 실제 라우터를 만들면 다음 순서로 연결한다.
 
 - 화면은 `useSystemEvents({onPhotoStatusChanged, onOpen})`로 구독한다. 콜백은 늘 마지막 렌더의 것이 불린다.
 - 메시지 데이터를 JSON으로 읽고 `meal_plan_id`·`photo_id`가 문자열이 아니면(JSON 오류 포함) 버린다. `kind`는 보지 않고 그대로 넘긴다.
-- 화면은 선택한 날짜·끼니로 자기 `meal_plan_id`를 계산한다. 이벤트의 `meal_plan_id`가 같으면 그 끼니를 다시 읽는다. 식후 사진과 기준 사진 이벤트를 구별하지 않으므로, T3이 `kind`를 두지 않아도 갱신은 동작한다. 사진 ID가 아니라 끼니 단위로 거르므로 다른 사용자의 업로드도 반영된다(실제 서버 연결 뒤). `docs/system-architecture.md` 8-1절도 끼니 단위로 다시 읽는 방식으로 맞췄다(제안).
+- 화면은 선택한 날짜·끼니로 자기 `meal_plan_id`를 계산한다. 이벤트의 `meal_plan_id`가 같으면 그 끼니를 다시 읽는다. 식후 사진과 기준 사진 이벤트를 구별하지 않으므로 `kind`를 보지 않아도 갱신은 동작한다. 사진 ID가 아니라 끼니 단위로 거르므로 다른 사용자의 업로드도 반영된다. `docs/system-architecture.md` 8-1절도 끼니 단위로 다시 읽는 방식으로 맞췄다(제안).
 - 조회가 진행 중일 때 이벤트가 와도 새 조회를 보낸다(번호가 커지고 이전 응답은 버려진다). 끼니를 바꾼 직후 응답을 기다리는 동안 온 새 끼니의 이벤트도 놓치지 않는다.
 - `open`은 첫 연결이든 재연결이든 올 때마다 현재 끼니를 한 번 다시 읽는다. 최초 조회를 보낸 뒤 첫 `open` 전에 일어난 변경(이벤트로 받지 못한 변경)도 첫 `open` 뒤 재조회로 반영된다. `Last-Event-ID` 재전송은 쓰지 않는다.
 - 재연결은 브라우저 `EventSource`의 자동 재연결에 맡긴다.
@@ -416,13 +411,14 @@ T3이 실제 라우터를 만들면 다음 순서로 연결한다.
 - 두 흐름 모두 날짜·끼니·환자 항목·사진 입력 라벨·업로드 버튼(②는 전량 기록 버튼과 확인 시트 버튼 포함)이 44×44px 이상인지 `boundingBox()`로 확인한다.
 - 합성 식판 이미지(`tests/e2e/fixtures/tray.jpg`, 단색 도형)를 쓴다. 실제 사진이 아니다.
 
-**백엔드**: `test_frontend_static.py`(정적 제공 응답 표), `test_export_openapi.py`(두 번 내보낸 결과가 바이트 단위로 같음, `paths`에 `/api/health`, 키 정렬).
+**실제 백엔드 E2E**(`pnpm e2e:real`): 임시 `VAR_DIR`·고정 시연일·`FAKE_INTAKE_DELAY_S=0.5` 백엔드와 프록시 모드 Vite를 띄우고, 화면 ①에서 기준 사진 → 화면 ②에서 식후 사진을 올려 배지가 "처리 중"을 거쳐 "완료"가 되는지 확인한다. 업로드 이미지는 테스트 안에서 만든 작은 합성 JPEG다.
+
+**백엔드**: `test_frontend_static.py`(정적 제공 응답 표), `test_export_openapi.py`(두 번 내보낸 결과가 바이트 단위로 같음, `paths`에 조회·업로드 경로, 키 정렬).
 
 ## 제약사항
 
-- **실제 백엔드 라우터 없음**: `/api/health`를 뺀 임시 계약의 엔드포인트는 MSW 모의로만 응답한다. `pnpm dev`(실제 백엔드 프록시)로 화면 ①②를 열면 `GET /api/meta`가 실패해 "시연일을 불러오지 못했습니다"를 보인다. 임시 계약은 제안일 뿐이며 실제 모양은 T3이 정한다.
-- **MSW 모의 상태는 브라우저 탭 하나 안의 메모리**: 기기·탭 사이에 공유되지 않는다. 한 기기의 업로드나 기준 사진 등록이 다른 기기의 화면 ②에 반영되는지는 T3 실연동에서만 확인할 수 있다. 같은 탭 안의 화면 ①②는 같은 모의 상태와 이벤트 버스를 쓴다.
-- **실기기는 `/camera-check`에서만 확인**: 휴대폰이 PC 주소(HTTP)로 접속하면 보안 컨텍스트가 아니라 서비스 워커(MSW)가 등록되지 않는다. 그래서 `pnpm dev:mock --host`로 접속한 실기기에서 화면 ①②의 업로드는 확인하지 못하고(워커 실패 배너가 뜬다), 업로드 전 단계(촬영·앨범·미리보기·변환)만 확인한다. 자체 서명 HTTPS나 USB 포트 포워딩은 쓰지 않는다. 실기기 업로드는 T3 연결 뒤 실제 API로 확인한다.
+- **MSW 모의 상태는 브라우저 탭 하나 안의 메모리**: 기기·탭 사이에 공유되지 않는다. 한 기기의 업로드나 기준 사진 등록이 다른 기기의 화면 ②에 반영되는지는 실제 백엔드(`pnpm dev`)에서만 확인할 수 있다. 같은 탭 안의 화면 ①②는 같은 모의 상태와 이벤트 버스를 쓴다.
+- **실기기는 `/camera-check`에서만 확인**: 휴대폰이 PC 주소(HTTP)로 접속하면 보안 컨텍스트가 아니라 서비스 워커(MSW)가 등록되지 않는다. 그래서 `pnpm dev:mock --host`로 접속한 실기기에서 화면 ①②의 업로드는 확인하지 못하고(워커 실패 배너가 뜬다), 업로드 전 단계(촬영·앨범·미리보기·변환)만 확인한다. 자체 서명 HTTPS나 USB 포트 포워딩은 쓰지 않는다. 실기기 업로드는 실제 백엔드(`pnpm dev --host`)로 확인한다(실기기 확인은 아직 하지 않았다).
 - **실기기 확인 결과**(2026-11-28, 합격 기준은 접속 확인·(a) 촬영·앨범 진입·(b) 디코딩되는 세로 사진의 변환 표시):
 
 | 기기 | OS · 브라우저 | 입력 형식 | 접속 | (a) | (b) | (c) | HEIC | 결과 |
@@ -437,12 +433,12 @@ T3이 실제 라우터를 만들면 다음 순서로 연결한다.
 - **SSE는 200이 아닌 응답 뒤 재연결하지 않는다**: 서버가 200이 아니거나 `text/event-stream`이 아닌 응답을 주면 브라우저가 연결을 닫고 다시 연결하지 않는다. 수동 재연결은 두지 않는다. 연결이 한 번 열린 뒤의 끊김은 `EventSource`가 자동 재연결하고, 다시 `open`이 오면 현재 끼니를 한 번 다시 읽는다.
 - **`Accept`가 `text/html`인 누락 자산 요청은 `index.html`을 받는다**: `GET /assets/missing.js`에 `Accept: text/html`이 붙으면 대체 응답 조건에 맞아 `index.html`(200)이 나간다. `Accept: */*`이면 404 JSON이다.
 - **`index.html`이 시작 시점에 없으면 정적 제공이 꺼진다**: 앱을 시작한 뒤 `pnpm build`로 `dist`를 처음 만들어도 재시작 전에는 등록되지 않는다.
-- **큰 사진의 메모리**: `prepareUpload`는 원본 해상도 그대로 디코딩한다. 아주 큰 사진(48MP 등)의 메모리 사용은 실기기에서 확인되지 않았다. 변환에 실패하면 원본 파일이 그대로 업로드 대상이 되며, 그 검증은 서버(T3) 몫이다.
-- **T3이 정하는 사항**: 이 토픽은 아래를 제안만 하고 결정하지 않는다.
-  - 임시 계약 표(특히 확장 두 가지: `GET /api/meta`와 끼니 조회의 `orders`)를 그대로 받을지
-  - 업로드 크기 상한과 413 처리
-  - 처리 중·완료 끼니에 업로드·전량 기록이 오면 409로 거절할지(지금은 화면에서 막는다)
-  - 끼니 단위 SSE 필터를 `docs/system-architecture.md` 8-1절에 반영하는 문서 수정
-  - 이벤트 데이터 확장(`kind` 필드, 기준 사진 이벤트의 환자·발주 `null`)을 실제 SSE에서도 쓸지. 쓰지 않더라도 기준 사진 저장 직후 그 끼니의 `meal_plan_id`가 담긴 `photo.status_changed`는 보내야 화면 ②의 안내가 갱신된다
-  - 디코딩되지 않아 원본으로 올라오는 형식(예: HEIC)을 서버가 받아 변환할지(pillow-heif 등) 422로 거절할지
-  - 기준 사진 교체 때 분석 중이던 식후 사진을 끝난 뒤 다시 분석하는 규칙(재분석 예약)과, 재촬영 필요 상태에서 전량 기록할 때 기존 사진 연결을 끊고 재분석 대상에서 빼는 규칙을 실제 작업 실행기에서도 같게 할지
+- **큰 사진의 메모리**: `prepareUpload`는 원본 해상도 그대로 디코딩한다. 아주 큰 사진(48MP 등)의 메모리 사용은 실기기에서 확인되지 않았다. 변환에 실패하면 원본 파일이 그대로 업로드 대상이 되며, 서버가 내용으로 검증해 JPEG·PNG·WEBP가 아니면 422로 거절한다.
+- **사진 파이프라인 토픽이 정한 사항**(모두 제안): 이 토픽이 넘긴 질문은 다음처럼 정했다. 자세한 내용은 `docs/system-architecture.md` 4·8-1·9절과 사진 파이프라인 참조 문서에 있다.
+  - 임시 계약 표(확장 `GET /api/meta`와 끼니 조회의 `orders` 포함)를 그대로 받았다.
+  - 업로드 크기 상한은 `UPLOAD_MAX_BYTES`(기본 10MiB)이고 넘으면 413이다.
+  - 처리 중·완료 끼니의 업로드·전량 기록은 서버도 409로 거절한다.
+  - 끼니 단위 SSE 필터를 `docs/system-architecture.md` 8-1절에 반영했다.
+  - 이벤트 데이터 확장(`kind`, 기준 사진 이벤트의 환자·발주 `null`)을 실제 SSE에서도 쓴다. 기준 사진 저장 직후 `photo.status_changed`(`kind = baseline`)를 보낸다.
+  - 디코딩되지 않는 형식(HEIC 등)은 변환하지 않고 422로 거절한다.
+  - 기준 사진을 교체하면 분석 중이던 사진도 바로 다시 대기열에 넣고, 이전 분석 결과는 작업 토큰으로 버린다(MSW의 "끝난 뒤 다시 분석"과 결과는 같다). 재촬영 필요 상태에서 전량 기록하면 사진 연결을 끊는다.

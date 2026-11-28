@@ -149,7 +149,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> uploaded
-  note right of uploaded: T3은 쓰지 않고 복구에서만 읽는다(제안)
+  note right of uploaded: 앱은 쓰지 않고 재기동 복구에서만 읽는다(제안)
   uploaded --> waiting_baseline: 기준 사진 없음
   waiting_baseline --> queued: 기준 사진 업로드됨
   uploaded --> queued
@@ -168,7 +168,7 @@ stateDiagram-v2
 
 | `status` | 뜻 | `meal_orders.record_status` | 화면 ④ 표시 |
 | --- | --- | --- | --- |
-| `uploaded` | 저장됨, 작업 등록 전. T3은 쓰지 않고 복구에서만 읽는다(제안) | `pending` | 업로드됨 |
+| `uploaded` | 저장됨, 작업 등록 전. 앱은 쓰지 않고 재기동 복구에서만 읽는다(제안) | `pending` | 업로드됨 |
 | `waiting_baseline` | 그 끼니의 기준 사진이 없어 보류 | `pending` | 기준 사진 대기 |
 | `queued` | 분석 대기열에 있음 | `pending` | 대기 중 |
 | `analyzing` | 처리 중. `stage`가 지금 단계를 나타낸다: `intake`(섭취 추정) → `nutrition`(영양 계산) → `alert`(경고 평가) → `recommendation`(처방 추천, 경고 수준이 올라갈 때만) | `pending` (`stage = recommendation`이면 `recorded`) | 단계별 진행 표시 |
@@ -365,9 +365,9 @@ data: {"photo_id": "p_81", "kind": "post", "patient_id": "NS07", "meal_plan_id":
 | `POST /api/meals/{date}/{meal}/baseline` | ① | 기준 식전 사진 업로드 → `201`. 파일이 크기 상한(`UPLOAD_MAX_BYTES`, 기본 10MiB)을 넘으면 `413`, 시연일 끼니가 아니면 `409`, 이미지가 아니면 `422` (제안) |
 | `GET /api/patients` | ②③ | 환자 목록과 경고 수준 |
 | `GET /api/patients/{id}` | ③ | 환자 요약 카드: 기본 정보, 최근 체중과 변화, 현재 목표와 출처, 최근 평가 |
-| `POST /api/photos` | ② | 식후 사진 업로드 (환자, 날짜·끼니) → `202`. 크기 상한을 넘으면 `413`. 시연일 끼니가 아님, 그 끼니의 발주가 없음, `ordered`가 아님(금식·취소), 기록 상태가 `not_recorded`·`not_determinable`이 아님(처리 중·실패·완료)이면 `409`. 이미지가 아니면 `422` (제안) |
+| `POST /api/photos` | ② | 식후 사진 업로드 (환자, 날짜·끼니) → `202`. 크기 상한을 넘으면 `413`. 시연일 끼니가 아님, 그 끼니의 발주가 없음, `ordered`가 아님(금식·취소), 기록 상태가 `not_recorded`·`not_determinable`이 아님(처리 중·실패·완료)이면 `409`. 이미지가 아니거나 `patient_id`가 64자를 넘으면 `422` (제안) |
 | `GET /api/photos?date=&meal=` | ④ | 사진별 처리 상태(`status`·`stage`·`outcome`·`error`) |
-| `POST /api/photos/{id}/retry` | ④ | `failed` 사진 재분석 |
+| `POST /api/photos/{id}/retry` | ④ | `failed` 사진 재분석 → `202`. 사진 없음 `404`, `failed`가 아니거나 현재 사진이 아니면 `409`, ID가 64자를 넘으면 `422` (제안) |
 | `POST /api/meal-orders/{id}/staff-zero` | ② | 전량 거부·전량 미섭취 확인 (`reason`: `refused` / `not_eaten`) → 모든 칸 0%, 근거 `staff` |
 | `GET /api/patients/{id}/intake?days=14` | ③ | 일별 섭취 추이, 그날 목표, 기록·미기록·금식 끼니 수, 처방 시점 |
 | `GET /api/patients/{id}/alert` | ③ | 현재 경고 수준과 근거 |

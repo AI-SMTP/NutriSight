@@ -382,7 +382,7 @@ erDiagram
 | `meal_plan_id` | TEXT FK | 어느 끼니의 사진인지 |
 | `meal_order_id` | TEXT FK, NULL | 식후 사진만 |
 | `uploader_role` | TEXT | `dietitian` / `caregiver` (권한이 아니라 기록용) |
-| `file_path` | TEXT | `var/photos/<photo_id>.jpg` |
+| `file_path` | TEXT | `VAR_DIR` 기준 상대 경로 `photos/<photo_id>.jpg` |
 | `status` | TEXT | `uploaded` / `waiting_baseline` / `queued` / `analyzing` / `done` / `not_determinable` / `failed` |
 | `stage` | TEXT, NULL | 식후 사진의 처리 단계: `intake`(섭취 추정) / `nutrition`(영양 계산) / `alert`(경고 평가) / `recommendation`(처방 추천). 마지막으로 진행한 단계. `analyzing`에서 쓰는 단계는 `intake`·`recommendation`이고, `nutrition`·`alert`는 실패 단계와 완료 사진의 마지막 단계 표시에 쓴다(제안) |
 | `outcome` | TEXT, NULL | 처리 결과: `no_change`(경고 변화 없음) / `alert_changed`(경고 수준 바뀜) / `warning_raised`(경고 발생 · 추천 생성) |
