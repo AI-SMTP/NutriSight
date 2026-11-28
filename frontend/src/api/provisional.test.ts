@@ -6,6 +6,8 @@ import { orderBadge, type OrderStatusInput } from "../lib/mealStatus";
 import { server } from "../mocks/server";
 import { expectApiError, jpegBlob } from "../test/apiError";
 import { useNodeFileForMultipart } from "../test/nodeFile";
+import { apiClient } from "./client";
+import type { components } from "./generated/schema";
 import {
   ApiError,
   getMeal,
@@ -15,10 +17,16 @@ import {
   uploadBaseline,
   uploadPostPhoto,
   type ApiErrorKind,
+  type BaselinePhoto,
   type Meal,
   type MealDetail,
   type MealOrderSummary,
+  type MetaResponse,
   type PhotoStatusChangedEvent,
+  type PostPhotoAccepted,
+  type RecordStatus,
+  type Slot,
+  type StaffZeroResult,
 } from "./provisional";
 
 const DATE = "2026-11-27";
@@ -228,6 +236,141 @@ describe("multipart 업로드", () => {
   });
 });
 
+describe("apiClient 경로", () => {
+  // multipart 본문을 서버 쪽에서 읽으므로 Node `File`로 바꿔 둔다(src/test/nodeFile.ts).
+  useNodeFileForMultipart();
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** 함수 하나가 부르는 생성 클라이언트 메서드·스키마 경로·경로 인자와 MSW가 받은 요청 */
+  interface ClientCase {
+    fn: string;
+    method: "GET" | "POST";
+    schemaPath: string;
+    pathParams: Record<string, string> | undefined;
+    url: string;
+    status: number;
+    body: object;
+    call: () => Promise<unknown>;
+  }
+
+  const clientCases: ClientCase[] = [
+    {
+      fn: "getMeta",
+      method: "GET",
+      schemaPath: "/api/meta",
+      pathParams: undefined,
+      url: "/api/meta",
+      status: 200,
+      body: { demo_date: DATE },
+      call: () => getMeta(),
+    },
+    {
+      fn: "getMeal",
+      method: "GET",
+      schemaPath: "/api/meals/{date}/{meal}",
+      pathParams: { date: DATE, meal: "lunch" },
+      url: `/api/meals/${DATE}/lunch`,
+      status: 200,
+      body: mealDetail,
+      call: () => getMeal(DATE, "lunch"),
+    },
+    {
+      fn: "uploadBaseline",
+      method: "POST",
+      schemaPath: "/api/meals/{date}/{meal}/baseline",
+      pathParams: { date: DATE, meal: "dinner" },
+      url: `/api/meals/${DATE}/dinner/baseline`,
+      status: 201,
+      body: { photo_id: "p_9", uploaded_at: "t" },
+      call: () => uploadBaseline(DATE, "dinner", jpegBlob()),
+    },
+    {
+      fn: "uploadPostPhoto",
+      method: "POST",
+      schemaPath: "/api/photos",
+      pathParams: undefined,
+      url: "/api/photos",
+      status: 202,
+      body: { photo_id: "p_10", meal_order_id: summary.meal_order_id, status: "queued" },
+      call: () =>
+        uploadPostPhoto({ patientId: "NS03", date: DATE, meal: "lunch", blob: jpegBlob() }),
+    },
+    {
+      fn: "recordStaffZero",
+      method: "POST",
+      schemaPath: "/api/meal-orders/{meal_order_id}/staff-zero",
+      pathParams: { meal_order_id: "a b/c" },
+      url: "/api/meal-orders/a%20b%2Fc/staff-zero",
+      status: 200,
+      body: { meal_order_id: "a b/c", record_status: "recorded", staff_zero_reason: "refused" },
+      call: () => recordStaffZero("a b/c", "refused"),
+    },
+  ];
+
+  it.each(clientCases)(
+    "$fn이 apiClient.$method($schemaPath)로 요청한다",
+    async ({ method, schemaPath, pathParams, url, status, body, call }) => {
+      const clientMethod = vi.spyOn(apiClient, method);
+      let seen: { method: string; pathname: string } | undefined;
+      server.use(
+        http.all("/api/*", ({ request }) => {
+          const { pathname } = new URL(request.url);
+          seen = { method: request.method, pathname };
+          return HttpResponse.json(body, { status });
+        }),
+      );
+
+      await expect(call()).resolves.toEqual(body);
+
+      expect(clientMethod).toHaveBeenCalledTimes(1);
+      const [calledPath, init] = clientMethod.mock.calls[0] as unknown as [
+        string,
+        { params?: unknown },
+      ];
+      expect(calledPath).toBe(schemaPath);
+      expect(init.params).toEqual(pathParams === undefined ? undefined : { path: pathParams });
+      expect(seen).toEqual({ method, pathname: url });
+    },
+  );
+
+  it("uploadPostPhoto multipart 필드가 생성 스키마의 본문 필드와 같다", async () => {
+    let fields: string[] = [];
+    server.use(
+      http.post("/api/photos", async ({ request }) => {
+        fields = [...(await request.formData()).keys()].sort();
+        return HttpResponse.json(
+          { photo_id: "p_10", meal_order_id: summary.meal_order_id, status: "queued" },
+          { status: 202 },
+        );
+      }),
+    );
+
+    await uploadPostPhoto({ patientId: "NS03", date: DATE, meal: "lunch", blob: jpegBlob() });
+
+    const schemaFields: (keyof components["schemas"]["Body_upload_post_photo_api_photos_post"])[] =
+      ["date", "file", "meal", "patient_id"];
+    expect(fields).toEqual(schemaFields);
+  });
+});
+
+describe("생성 타입 별칭", () => {
+  it("응답 타입이 생성 스키마 타입과 같다", () => {
+    type Schemas = components["schemas"];
+    expectTypeOf<MetaResponse>().toEqualTypeOf<Schemas["MetaOut"]>();
+    expectTypeOf<MealDetail>().toEqualTypeOf<Schemas["MealDetailOut"]>();
+    expectTypeOf<MealOrderSummary>().toEqualTypeOf<Schemas["MealOrderSummaryOut"]>();
+    expectTypeOf<Slot>().toEqualTypeOf<Schemas["SlotOut"]>();
+    expectTypeOf<BaselinePhoto>().toEqualTypeOf<Schemas["BaselineAccepted"]>();
+    expectTypeOf<PostPhotoAccepted>().toEqualTypeOf<Schemas["PostPhotoAccepted"]>();
+    expectTypeOf<StaffZeroResult>().toEqualTypeOf<Schemas["StaffZeroResult"]>();
+    expectTypeOf<Meal>().toEqualTypeOf<Schemas["MealType"]>();
+    expectTypeOf<RecordStatus>().toEqualTypeOf<Schemas["RecordStatus"]>();
+  });
+});
+
 describe("상태 코드별 오류 분류", () => {
   const statusCases: [number, ApiErrorKind][] = [
     [404, "not_found"],
@@ -249,6 +392,25 @@ describe("상태 코드별 오류 분류", () => {
         use(endpoint, () => HttpResponse.error());
 
         await expectApiError(endpoint.call(), "network", undefined);
+      });
+
+      it("실패 응답 본문을 읽다 끊겨도 상태 코드로 분류한다", async () => {
+        // MSW는 끊긴 본문을 상태 코드와 함께 넘기지 못하므로 `fetch`가 직접 그런 응답을 돌려주게 한다
+        const broken = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.error(new Error("본문 끊김"));
+          },
+        });
+        const fetchSpy = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValue(new Response(broken, { status: 409 }));
+
+        try {
+          await expectApiError(endpoint.call(), "conflict", 409);
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+        } finally {
+          fetchSpy.mockRestore();
+        }
       });
     });
   }
@@ -295,6 +457,18 @@ describe("응답 본문 검증", () => {
 
     await expectApiError(getMeal(DATE, "lunch"), "server", 200);
   });
+
+  for (const endpoint of endpoints) {
+    it.each([
+      ["필수 필드가 없는 객체", {}],
+      ["배열", []],
+      ["문자열", "ok"],
+    ])(`${endpoint.name} 성공 응답이 %s이면 server로 던진다`, async (_label, payload) => {
+      use(endpoint, () => HttpResponse.json(payload));
+
+      await expectApiError(endpoint.call(), "server", 200);
+    });
+  }
 
   it("성공 응답이 객체가 아니면 server로 던진다", async () => {
     server.use(http.get("/api/meta", () => HttpResponse.json(null)));
@@ -357,6 +531,49 @@ describe("getMeal 취소", () => {
     fetchSpy.mockRestore();
     expect(error).not.toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ name: "AbortError" });
+  });
+
+  it("이미 취소된 signal이면 요청이 서버에 닿지 않는다", async () => {
+    let reached = false;
+    server.use(
+      http.get("/api/meals/:date/:meal", () => {
+        reached = true;
+        return HttpResponse.json(mealDetail);
+      }),
+    );
+    const controller = new AbortController();
+    controller.abort();
+
+    await getMeal(DATE, "lunch", { signal: controller.signal }).catch(() => undefined);
+
+    expect(reached).toBe(false);
+  });
+
+  it("응답을 기다리는 중에 취소하면 서버가 받은 요청도 끊긴다", async () => {
+    let serverSignal: AbortSignal | undefined;
+    let arrived!: () => void;
+    const requestArrived = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    server.use(
+      http.get("/api/meals/:date/:meal", async ({ request }) => {
+        serverSignal = request.signal;
+        arrived();
+        await delay("infinite");
+        return HttpResponse.json(mealDetail);
+      }),
+    );
+    const controller = new AbortController();
+
+    const pending = getMeal(DATE, "lunch", { signal: controller.signal }).catch(
+      (err: unknown) => err,
+    );
+    await requestArrived;
+    expect(serverSignal?.aborted).toBe(false);
+    controller.abort();
+
+    await expect(pending).resolves.toMatchObject({ name: "AbortError" });
+    expect(serverSignal?.aborted).toBe(true);
   });
 
   it("취소되지 않은 signal은 조회를 그대로 진행한다", async () => {
