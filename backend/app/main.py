@@ -23,13 +23,16 @@ from app.api.patients import router as patients_router
 from app.api.photos import router as photos_router
 from app.api.recommendations import router as recommendations_router
 from app.config import Settings, StoragePaths, resolve_demo_date, storage_paths
+from app.jobs.pipeline import PipelineDeps
+from app.jobs.recovery import recover_pending_rises
+from app.jobs.runner import IntakeJobRunner
 from app.services.generation import PatientLocks, RecommendationDeps
 from app.services.runtime import AppRuntime
 from app.services.unit_of_work import run_in_db
 from app.storage.app_lock import AppLock
 from app.storage.queries import get_demo_date
 from app.storage.seed import ensure_storage
-from app.wiring import build_components
+from app.wiring import Components, build_components
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +44,15 @@ _SPA_FALLBACK_METHODS = frozenset({"GET", "HEAD"})
 ALREADY_STARTED_MESSAGE = "앱 인스턴스는 한 번만 시작한다"
 
 
-def _make_lifespan(settings: Settings, runtime: AppRuntime, paths: StoragePaths) -> Lifespan:
-    """시연일 형식 검사 → 앱 잠금 → `ensure_storage` → 버스 루프 묶기 → 시계 고정 → 서비스 →
-    런타임 종료 → 잠금 해제 순서의 lifespan.
+def _make_lifespan(
+    settings: Settings,
+    runtime: AppRuntime,
+    paths: StoragePaths,
+    runner: IntakeJobRunner,
+    recommendation_deps: RecommendationDeps,
+) -> Lifespan:
+    """시연일 형식 검사 → 앱 잠금 → `ensure_storage` → 버스 루프 묶기 → 시계 고정 → 사진 복구 →
+    추천 누락 복구 → 워커 시작 → 서비스 → 런타임 종료 → 잠금 해제 순서의 lifespan.
 
     형식 오류(`ConfigError`)는 잠금 파일을 만들기 전에 낸다. 시계는 `seed_meta.demo_date`와 오늘
     날짜의 차이로 고정한다(설정 시연일이 아니라 DB에 적재된 시연일). 잠금을 잡은 뒤에는 시작
@@ -56,6 +65,10 @@ def _make_lifespan(settings: Settings, runtime: AppRuntime, paths: StoragePaths)
     오류·잠금 충돌)는 런타임을 닫지 않으므로 같은 앱으로 다시 시작할 수 있다. 시작 단계는 요청을
     받기 전이라 동기 파일·DB 작업을 이벤트 루프에서 바로 실행해도 막히는 요청이 없으므로 스레드로
     넘기지 않는다.
+
+    사진 복구(`runner.recover`, 스펙 3.7)와 추천 누락 복구(`recover_pending_rises`, 3.7a)는 요청을
+    받기 전, 워커가 없을 때 한 번 실행한다. 복구가 띄운 훅 태스크와 워커는 앱 소유 태스크라
+    종료 때 `runtime.aclose`가 함께 취소한다.
     """
 
     @asynccontextmanager
@@ -74,6 +87,9 @@ def _make_lifespan(settings: Settings, runtime: AppRuntime, paths: StoragePaths)
             runtime.bus.bind_loop(asyncio.get_running_loop())
             demo_date = run_in_db(paths.app_db, get_demo_date, mode="read")
             runtime.clock.anchor(demo_date, today)
+            await runner.recover()
+            await recover_pending_rises(recommendation_deps)
+            runner.start()
             yield
 
     return lifespan
@@ -126,20 +142,52 @@ def _register_frontend(application: FastAPI, frontend_dist: Path) -> None:
     application.add_exception_handler(StarletteHTTPException, spa_not_found)
 
 
+def _build_services(
+    settings: Settings, paths: StoragePaths, runtime: AppRuntime, components: Components
+) -> tuple[RecommendationDeps, IntakeJobRunner]:
+    """추천 의존성과 사진 분석 실행기를 같은 런타임·엔진으로 만든다. 파일을 만들지 않는다."""
+    recommendation_deps = RecommendationDeps(
+        generator=components.recommendation_generator,
+        runtime=runtime,
+        db_path=paths.app_db,
+        engine=components.nutrition_engine,
+        locks=PatientLocks(),
+        timeout_s=settings.recommendation_timeout_s,
+    )
+    pipeline_deps = PipelineDeps(
+        runtime=runtime,
+        db_path=paths.app_db,
+        photos_dir=paths.photos_dir,
+        var_dir=settings.var_dir,
+        intake_log=paths.intake_log,
+        estimator=components.intake_estimator,
+        engine=components.nutrition_engine,
+        recommendation_deps=recommendation_deps,
+        timeout_s=settings.intake_timeout_s,
+        auto_retries=settings.intake_auto_retries,
+    )
+    return recommendation_deps, IntakeJobRunner(pipeline_deps, workers=settings.intake_workers)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """화면 4개가 공유하는 HTTP API 앱을 만든다.
 
     맨 먼저 앱 런타임(버스·태스크·쓰기 실행기·고정 전 시계)을 만들고, 설정으로 다섯 계약의
     구현을 만들어 `app.state`에 둔다. 포트와 추천 의존성은 같은 런타임을 쓴다(스펙 3.8 등록 경로).
-    런타임과 구현 생성은 파일을 만들지 않는다. 등록되지 않은 구현 이름이면 `ConfigError`를 던진다.
-    저장소 준비와 시계 고정은 lifespan이 한다. `frontend_dist`에 빌드 결과가 있으면 정적 제공과
-    SPA 대체 응답을 등록한다.
+    사진 분석 실행기(`app.state.intake_runner`)도 같은 런타임·추정기·엔진·추천 의존성으로 만든다.
+    런타임·구현·실행기 생성은 파일을 만들지 않는다. 등록되지 않은 구현 이름이면 `ConfigError`를
+    던진다. 저장소 준비·시계 고정·복구·워커 시작은 lifespan이 한다. `frontend_dist`에 빌드 결과가
+    있으면 정적 제공과 SPA 대체 응답을 등록한다.
     """
     resolved = settings if settings is not None else Settings()
     paths = storage_paths(resolved)
     runtime = AppRuntime.create(paths.app_db)
     components = build_components(resolved, runtime)
-    application = FastAPI(title="NutriSight", lifespan=_make_lifespan(resolved, runtime, paths))
+    recommendation_deps, intake_runner = _build_services(resolved, paths, runtime, components)
+    application = FastAPI(
+        title="NutriSight",
+        lifespan=_make_lifespan(resolved, runtime, paths, intake_runner, recommendation_deps),
+    )
     application.state.runtime = runtime
     application.state.event_bus = runtime.bus
     application.state.intake_estimator = components.intake_estimator
@@ -147,14 +195,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.guideline_search = components.guideline_search
     application.state.patient_data = components.patient_data
     application.state.recommendation_generator = components.recommendation_generator
-    application.state.recommendation_deps = RecommendationDeps(
-        generator=components.recommendation_generator,
-        runtime=runtime,
-        db_path=paths.app_db,
-        engine=components.nutrition_engine,
-        locks=PatientLocks(),
-        timeout_s=resolved.recommendation_timeout_s,
-    )
+    application.state.recommendation_deps = recommendation_deps
+    application.state.intake_runner = intake_runner
 
     @application.get("/api/health")
     def health() -> dict[str, str]:
