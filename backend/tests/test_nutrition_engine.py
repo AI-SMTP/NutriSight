@@ -693,3 +693,70 @@ def test_daily_intake_npo_meal_counts_as_npo_whatever_record_status(
 
     assert result.energy_kcal is None
     assert (result.recorded_meals, result.unrecorded_meals, result.npo_meals) == (0, 0, 2)
+
+
+# ---- 유한하지 않은 입력 ----
+
+NON_FINITE = [float("nan"), float("inf"), float("-inf")]
+
+
+@pytest.mark.parametrize("weight_kg", NON_FINITE, ids=["nan", "inf", "-inf"])
+def test_daily_target_non_finite_selected_weight_raises(
+    engine: RuleBasedNutritionEngine, weight_kg: float
+) -> None:
+    """선택된 체중이 NaN·무한대면 `ValueError`. 그대로 두면 % 가 NaN이 돼 경고가 사라진다."""
+    weights = (WeightRecord(measured_on=date(2026, 11, 10), weight_kg=weight_kg),)
+
+    with pytest.raises(ValueError, match="체중"):
+        engine.daily_target(FEMALE_58, (), weights, ON)
+
+
+@pytest.mark.parametrize(
+    ("energy_kcal", "protein_g"),
+    [(float("nan"), 55.0), (1500.0, float("nan")), (float("inf"), 55.0), (1500.0, float("inf"))],
+    ids=["nan_energy", "nan_protein", "inf_energy", "inf_protein"],
+)
+def test_daily_intake_non_finite_target_raises(
+    engine: RuleBasedNutritionEngine, energy_kcal: float, protein_g: float
+) -> None:
+    """하루 목표가 NaN·무한대면 집계 전에 `ValueError`."""
+    target = DailyTarget(energy_kcal=energy_kcal, protein_g=protein_g, source=TargetSource.TEAM_SET)
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 600.0, 20.0),)
+
+    with pytest.raises(ValueError, match="0 이하"):
+        engine.daily_intake(DAY, meals, target)
+
+
+@pytest.mark.parametrize(
+    ("energy_kcal_est", "protein_g_est"),
+    [
+        (float("nan"), 20.0),
+        (600.0, float("nan")),
+        (float("inf"), 20.0),
+        (600.0, float("inf")),
+        (-1.0, 20.0),
+        (600.0, -1.0),
+    ],
+    ids=["nan_energy", "nan_protein", "inf_energy", "inf_protein", "neg_energy", "neg_protein"],
+)
+def test_daily_intake_invalid_recorded_estimate_raises(
+    engine: RuleBasedNutritionEngine, energy_kcal_est: float, protein_g_est: float
+) -> None:
+    """기록 끼니 추정치가 NaN·무한대·음수면 `ValueError`. 0은 확인된 0으로 받는다."""
+    meals = (
+        build_meal_record(
+            OrderStatus.ORDERED, RecordStatus.RECORDED, energy_kcal_est, protein_g_est
+        ),
+    )
+
+    with pytest.raises(ValueError, match="추정치"):
+        engine.daily_intake(DAY, meals, TARGET_1500)
+
+
+def test_daily_intake_accepts_zero_recorded_estimate(engine: RuleBasedNutritionEngine) -> None:
+    meals = (build_meal_record(OrderStatus.ORDERED, RecordStatus.RECORDED, 0.0, 0.0),)
+
+    result = engine.daily_intake(DAY, meals, TARGET_1500)
+
+    assert result.energy_pct == pytest.approx(0.0)
+    assert result.protein_pct == pytest.approx(0.0)

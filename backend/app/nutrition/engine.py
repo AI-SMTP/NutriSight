@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Callable
 from datetime import date, timedelta
@@ -133,12 +134,14 @@ class RuleBasedNutritionEngine:
 
         `ordered`+`recorded`는 합계와 `recorded_meals`, `ordered`+미기록·판단 불가·실패는
         `unrecorded_meals`, `npo`·`cancelled`는 `npo_meals`에 센다. `pending`은 세지 않는다.
-        목표 kcal·g가 0 이하이거나 `recorded` 끼니의 추정치가 없으면 `ValueError`.
+        목표 kcal·g가 0 이하·유한하지 않거나 `recorded` 끼니의 추정치가 없거나 음수·유한하지
+        않으면 `ValueError`.
         기록 끼니가 없으면 합계와 %는 None이다.
         """
-        if target.energy_kcal <= 0 or target.protein_g <= 0:
+        if not (_is_positive(target.energy_kcal) and _is_positive(target.protein_g)):
             raise ValueError(
-                f"{on} 하루 목표가 0 이하다: {target.energy_kcal} kcal, {target.protein_g} g"
+                f"{on} 하루 목표가 0 이하이거나 유한하지 않다: "
+                f"{target.energy_kcal} kcal, {target.protein_g} g"
             )
 
         recorded = tuple(
@@ -299,6 +302,11 @@ def _recorded_totals(
     for meal in recorded:
         if meal.energy_kcal_est is None or meal.protein_g_est is None:
             raise ValueError(f"{on} {meal.meal} 기록 끼니에 영양 추정치가 없다")
+        if not (_is_non_negative(meal.energy_kcal_est) and _is_non_negative(meal.protein_g_est)):
+            raise ValueError(
+                f"{on} {meal.meal} 기록 끼니의 영양 추정치가 음수이거나 유한하지 않다: "
+                f"{meal.energy_kcal_est} kcal, {meal.protein_g_est} g"
+            )
         energy_kcal += meal.energy_kcal_est
         protein_g += meal.protein_g_est
     return energy_kcal, protein_g
@@ -312,9 +320,11 @@ def _scaled_pct(total: float | None, recorded_meals: int, target: float) -> floa
 
 
 def _espen_target(weight: WeightRecord) -> DailyTarget:
-    """체중으로 ESPEN 하루 목표를 낸다. 체중이 0 이하면 `ValueError`."""
-    if weight.weight_kg <= 0:
-        raise ValueError(f"{weight.measured_on} 체중이 0 이하다: {weight.weight_kg} kg")
+    """체중으로 ESPEN 하루 목표를 낸다. 체중이 0 이하이거나 유한하지 않으면 `ValueError`."""
+    if not _is_positive(weight.weight_kg):
+        raise ValueError(
+            f"{weight.measured_on} 체중이 0 이하이거나 유한하지 않다: {weight.weight_kg} kg"
+        )
     return DailyTarget(
         energy_kcal=weight.weight_kg * ESPEN_ENERGY_KCAL_PER_KG,
         protein_g=weight.weight_kg * ESPEN_PROTEIN_G_PER_KG,
@@ -328,3 +338,13 @@ def _validated_fraction(intake: SlotIntake) -> float:
     if fraction is None or not 0.0 <= fraction <= 1.0:
         raise ValueError(f"칸 {intake.slot_id}의 섭취율이 0~1 범위가 아니다: {fraction}")
     return fraction
+
+
+def _is_positive(value: float) -> bool:
+    """유한한 양수인지. NaN·무한대는 비교가 모두 거짓이라 `<= 0` 검사만으로는 걸러지지 않는다."""
+    return math.isfinite(value) and value > 0
+
+
+def _is_non_negative(value: float) -> bool:
+    """유한한 0 이상 값인지."""
+    return math.isfinite(value) and value >= 0
