@@ -175,3 +175,43 @@ class AlertRow:
     basis_values: tuple[NutrientEvidence, ...]
     nutrients: tuple[Nutrient, ...]
     unrecorded_meals: int
+
+
+@dataclass(frozen=True)
+class PhotoInsert:
+    """새로 넣을 사진 한 행 (`photos`). 시각은 앱 시각 저장 문자열이다."""
+
+    photo_id: str
+    kind: str  # baseline, post
+    meal_plan_id: str
+    meal_order_id: str | None  # 기준 사진이면 None
+    uploader_role: str  # dietitian, caregiver
+    file_path: str  # VAR_DIR 기준 상대 경로 `photos/<photo_id>.jpg`
+    status: str  # uploaded, waiting_baseline, queued, analyzing, done, not_determinable, failed
+    stage: str | None  # intake, nutrition, alert, recommendation
+    outcome: str | None  # no_change, alert_changed, warning_raised
+    error: str | None
+    uploaded_at: str
+    updated_at: str  # 작업 토큰 (스펙 3.6)
+    data_source: str  # mock, upload
+
+
+@dataclass(frozen=True)
+class PhotoRow(PhotoInsert):
+    """저장된 사진 한 행 (`photos`). 열은 `PhotoInsert`와 같다."""
+
+
+@dataclass(frozen=True)
+class PhotoStatusRow:
+    """끼니의 현재 식후 사진 한 장과 그 환자 표시 이름 (사진 목록, 스펙 3.3)."""
+
+    photo_id: str
+    meal_order_id: str
+    patient_id: str
+    display_name: str
+    status: str
+    stage: str | None
+    outcome: str | None
+    error: str | None
+    uploaded_at: str
+    updated_at: str
