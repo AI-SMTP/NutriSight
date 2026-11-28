@@ -21,6 +21,7 @@ backend/
     intake/fake.py                   FakeEstimator
     nutrition/types.py               NutritionEngine 계약
     nutrition/fake.py                FakeNutritionEngine
+    nutrition/{engine,kdri}.py       RuleBasedNutritionEngine·2025 섭취기준 표 (미등록, docs/specs/nutrition-engine.md)
     recommender/guideline_types.py   GuidelineSearch 계약
     recommender/fake_guideline.py    FakeGuidelineSearch
     services/ports.py                PatientDataPort 계약, 추천 카드 타입, 포트 예외
@@ -34,6 +35,7 @@ backend/
     conftest.py                      설정 환경 변수 고정
     contracts/{intake,nutrition,guideline,patient_data}.py   계약 테스트 기반 클래스
     test_fake_*.py                   Fake별 계약 하위 클래스 + Fake 전용 테스트
+    test_nutrition_engine*.py        RuleBasedNutritionEngine 계약 하위 클래스·업무·시드 검산 테스트
     test_config.py · test_wiring.py · test_health.py · test_frontend_static.py · test_export_openapi.py
 ```
 
