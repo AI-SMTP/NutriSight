@@ -1,6 +1,6 @@
 # 규칙 기반 영양 엔진
 
-> `NutritionEngine` 계약의 네 메서드를 `docs/nutrition-algorithm.md` 규칙대로 구현한 `RuleBasedNutritionEngine`과 2025 섭취기준 표, 계약·업무·시드 검산 테스트 (팀 제안안 기준).
+> `NutritionEngine` 계약의 네 메서드를 `docs/nutrition-algorithm.md` 규칙대로 구현한 `RuleBasedNutritionEngine`과 2025 섭취기준 표, 앱 등록(`NUTRITION_ENGINE=rule`, 기본값), 계약·업무·시드 검산·앱 경로 테스트 (팀 제안안 기준).
 
 ## 개요
 
@@ -43,6 +43,7 @@ backend/
     api/test_demo_transition.py     실제 앱(업로드 → 분석 → 판정 → 이벤트 → 추천 카드)의 NS03·NS05 시연 전환
     storage/test_reset.py           기본 설정 리셋의 D-1 판정 10명 수준
     storage/test_ensure_storage.py  기본 설정 자동 시드가 이 엔진을 쓰는지 (NS03 D-1 수준)
+    storage/conftest.py             default_settings_var_dir (설정 환경 변수를 지우고 VAR_DIR만 임시 경로로 고정)
 ```
 
 ### 모듈 상수 (`engine.py`)
@@ -149,7 +150,7 @@ backend/
 
 ## 테스트
 
-`backend/`에서 `uv run pytest tests/test_nutrition_engine*.py`로 실행한다. 실수는 `pytest.approx`로 비교하고 경계값은 `parametrize`로 묶는다.
+`backend/`에서 `uv run pytest tests/test_nutrition_engine*.py`로 실행한다. 앱 경로 테스트는 `uv run pytest tests/api/test_demo_transition.py tests/storage/test_reset.py tests/storage/test_ensure_storage.py`로 실행한다. 실수는 `pytest.approx`로 비교하고 경계값은 `parametrize`로 묶는다.
 
 ### 계약·업무 테스트
 
@@ -202,7 +203,7 @@ D-1 `alerts` 행은 환자 10명 모두 아래 표와 같다.
 
 ### 앱 경로 테스트
 
-- `tests/storage/test_reset.py`·`test_ensure_storage.py`: 설정 환경 변수를 지운 기본 설정으로 리셋·자동 시드를 실행해 설정 → `build_engine` → 적재 경로가 이 엔진을 쓰는지 확인한다. 수준만 단언하고 평균·연속 일수는 시드 검산 테스트에 맡긴다. 날짜는 시드 검산 테스트의 상수를, 리셋 테스트의 10명 기대 수준은 그 표를 가져다 쓴다.
+- `tests/storage/test_reset.py`·`test_ensure_storage.py`: `default_settings_var_dir`로 설정 환경 변수를 지운 기본 설정에서 리셋·자동 시드를 실행해 설정 → `build_engine` → 적재 경로가 이 엔진을 쓰는지 확인한다. 수준만 단언하고 평균·연속 일수는 시드 검산 테스트에 맡긴다. 날짜는 시드 검산 테스트의 상수를, 리셋 테스트의 10명 기대 수준은 그 표를 가져다 쓴다.
 - `tests/api/test_demo_transition.py`: 이 엔진으로 적재한 시드 DB(시연일 `2026-12-05`)와 `NUTRITION_ENGINE=rule` 앱에 HTTP로 사진을 올린다. 추정기는 칸별 섭취율을 고정한 테스트용 구현, 추천 생성기는 Fake다.
 
 | 환자 | 시연일 입력 | 기대 |
@@ -210,7 +211,7 @@ D-1 `alerts` 행은 환자 10명 모두 아래 표와 같다.
 | NS03 | 아침 모든 칸 `0.3` | 끼니 209.4 kcal·9.21 g. 판정 `caution → warning`, `(energy, protein)`, 두 영양소 최장 연속 5, `alert.changed` 하나, `active` 추천 카드 하나 |
 | NS05 | 점심 slot_1·slot_5 `0.5`, 나머지 4칸 `0.6` | 끼니 424.3 kcal(약 55%). 판정 `none → caution`, `(energy,)`, 에너지 평균 약 74.1%, `alert.changed` 하나, `active` 추천 카드 하나 |
 
-NS05 입력이 시드 검산 테스트의 `0.55`와 다른 것은 앱 경로의 결과 검증(`app/intake/validation.py`)이 0.1 단위 비율만 받기 때문이다. 모든 칸 `0.55`는 사진이 `failed`로 끝난다.
+NS05 입력이 시드 검산 테스트의 `0.55`와 다른 것은 앱 경로의 결과 검증(`app/intake/validation.py`)이 0.1 단위 비율만 받기 때문이다. 모든 칸 `0.55`는 사진이 `failed`로 끝난다. 분석이 실패해도 수준·이벤트·카드는 같으므로, 정상 기록이었는지는 사진 상태·기록 상태·끼니 에너지·평균 단언이 구분한다.
 
 NS05 시연은 입력에 민감하다. 시연일에는 7일 창에서 가장 오래된 날(D-7, 82.1%)이 빠져 나머지 6일 평균이 74.4%이기 때문이다.
 

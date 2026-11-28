@@ -228,4 +228,4 @@ Fake 엔진으로 시연하거나 개발하려면 앱을 끄고, 환경 변수�
 - 배식 계획과 발주는 시드로만 넣는다. 키 변경은 트리거로 막는다.
 - `checkpoints.db`는 리셋 때 지우기만 한다. 만드는 일은 대화 체크포인터가 맡는다.
 - 파생 테이블 값은 설정된 엔진의 결과다. 기본 엔진은 `rule`이다. Fake 엔진(`NUTRITION_ENGINE=fake`)에서는 목표 1,500 kcal, 경고 `none`이다.
-- 테스트는 `VAR_DIR`를 `tmp_path`로 덮어쓰며, 저장소 경로에 파일을 만들지 않는다.
+- 테스트는 `VAR_DIR`를 `tmp_path`로 덮어쓰며, 저장소 경로에 파일을 만들지 않는다. `clean_settings_env`는 이 `VAR_DIR` 고정도 지우므로, 기본 설정으로 리셋·자동 시드를 실행하는 테스트는 `tests/storage/conftest.py`의 `default_settings_var_dir`를 쓴다. 쓰지 않고 `var_dir`도 넘기지 않으면 저장소의 `var/`가 리셋된다.
