@@ -37,7 +37,8 @@ export interface paths {
          * Staff Zero
          * @description 배식 칸마다 섭취 0으로 끼니를 기록한다.
          *
-         *     발주 없음 404, 시연일 아님·`ordered` 아님·쓰기 불가 상태 409, 잘못된 본문 422.
+         *     발주 없음 404, 시연일 아님·`ordered` 아님·쓰기 불가 상태 409,
+         *     잘못된 본문·`meal_order_id` 64자 초과 422.
          */
         post: operations["staff_zero_api_meal_orders__meal_order_id__staff_zero_post"];
         delete?: never;
@@ -275,7 +276,7 @@ export interface paths {
          * @description 식후 사진을 등록한다. 기준 사진이 있으면 `queued`로 대기열에 넣고, 없으면 `waiting_baseline`.
          *
          *     계획·환자 없음 404, 시연일 아님·발주 없음·쓰기 불가 상태 409, 상한 초과 413, 빈 파일·손상·
-         *     미지원 형식·잘못된 폼 422.
+         *     미지원 형식·잘못된 폼 422(`patient_id` 64자 초과 포함).
          */
         post: operations["upload_post_photo_api_photos_post"];
         delete?: never;
@@ -297,7 +298,8 @@ export interface paths {
          * Retry
          * @description `failed` 현재 식후 사진을 다시 대기열에 넣는다.
          *
-         *     사진 없음 404, 기준 사진·현재 식후 사진 아님·`failed` 아님·시연일 끼니 아님 409.
+         *     사진 없음 404, 기준 사진·현재 식후 사진 아님·`failed` 아님·시연일 끼니 아님 409,
+         *     `photo_id` 64자 초과 422.
          */
         post: operations["retry_api_photos__photo_id__retry_post"];
         delete?: never;

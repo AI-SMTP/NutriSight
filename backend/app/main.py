@@ -24,6 +24,7 @@ from app.api.meals import router as meals_router
 from app.api.patients import router as patients_router
 from app.api.photos import router as photos_router
 from app.api.recommendations import router as recommendations_router
+from app.api.write_flows import new_normalize_slots
 from app.config import Settings, StoragePaths, resolve_demo_date, storage_paths
 from app.jobs.pipeline import PipelineDeps
 from app.jobs.recovery import recover_pending_rises
@@ -200,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.recommendation_generator = components.recommendation_generator
     application.state.recommendation_deps = recommendation_deps
     application.state.intake_runner = intake_runner
+    application.state.normalize_slots = new_normalize_slots()
 
     @application.get("/api/health")
     def health() -> dict[str, str]:

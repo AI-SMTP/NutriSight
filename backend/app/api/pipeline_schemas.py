@@ -15,6 +15,7 @@ import datetime as dt
 import re
 from typing import Annotated, Literal
 
+from fastapi import Path
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.nutrition.types import MealType, OrderStatus, RecordStatus
@@ -25,6 +26,11 @@ PhotoStatus = Literal[
 ]
 PhotoStage = Literal["intake", "nutrition", "alert", "recommendation"]
 PhotoOutcome = Literal["no_change", "alert_changed", "warning_raised"]
+
+# 사용자가 보내는 식별자(폼 `patient_id`, 경로 `photo_id`·`meal_order_id`)의 최대 길이.
+# 넘으면 422다. 형식은 검사하지 않는다(형식이 맞지 않아도 없는 ID는 404다).
+ID_MAX_LENGTH = 64
+PathId = Annotated[str, Path(max_length=ID_MAX_LENGTH)]
 
 _ISO_DATE_TEXT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 

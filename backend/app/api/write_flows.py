@@ -19,6 +19,7 @@ import sqlite3
 from collections.abc import Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,15 @@ from app.storage.photos import new_photo_id, save_photo_bytes
 
 logger = logging.getLogger(__name__)
 
+# 동시에 디코딩·정규화하는 업로드 이미지 수 상한. Pillow 픽셀 상한(`Image.MAX_IMAGE_PIXELS`)은
+# 기본값을 그대로 두므로, 큰 이미지 여러 장을 한꺼번에 풀어 메모리가 바닥나지 않게 막는다.
+MAX_CONCURRENT_NORMALIZATIONS = 2
+
+
+def new_normalize_slots() -> asyncio.Semaphore:
+    """앱 하나가 함께 쓰는 정규화 자리(`MAX_CONCURRENT_NORMALIZATIONS`개)."""
+    return asyncio.Semaphore(MAX_CONCURRENT_NORMALIZATIONS)
+
 
 @dataclass(frozen=True)
 class WriteContext:
@@ -46,6 +56,7 @@ class WriteContext:
     recommendation_deps: RecommendationDeps
     photos_dir: Path
     upload_max_bytes: int
+    normalize_slots: asyncio.Semaphore
 
     @classmethod
     def of(cls, request: Request) -> WriteContext:
@@ -57,6 +68,7 @@ class WriteContext:
             recommendation_deps=state.recommendation_deps,
             photos_dir=storage_paths(settings).photos_dir,
             upload_max_bytes=settings.upload_max_bytes,
+            normalize_slots=state.normalize_slots,
         )
 
     def enqueue_all(self, photo_ids: Iterable[str]) -> None:
@@ -69,14 +81,29 @@ class WriteContext:
         return await self.runtime.tasks.run_shielded(coro, label=label)
 
 
-async def read_image(upload: UploadFile, *, max_bytes: int) -> bytes:
+async def read_image(upload: UploadFile, *, max_bytes: int, slots: asyncio.Semaphore) -> bytes:
     """업로드를 상한 안에서 읽고 정규화한 JPEG 바이트를 돌려준다(스펙 3.4 1·2단계).
 
-    상한 초과 `UploadTooLargeError`(413), 빈 파일 `EmptyUploadError`·손상·미지원
-    `InvalidImageError`(422). 아무것도 쓰지 않는다.
+    정규화는 `slots` 자리 하나를 쥐고 스레드에서 한다. 요청이 취소돼도 스레드는 멈추지 않으므로
+    자리는 스레드가 끝날 때 돌려준다. 상한 초과 `UploadTooLargeError`(413), 빈 파일
+    `EmptyUploadError`·손상·미지원 `InvalidImageError`(422). 아무것도 쓰지 않는다.
     """
     data = await read_upload_bytes(upload, max_bytes=max_bytes)
-    return await asyncio.to_thread(normalize_image, data)
+    await slots.acquire()
+    try:
+        task = asyncio.ensure_future(asyncio.to_thread(normalize_image, data))
+    except BaseException:
+        slots.release()
+        raise
+    task.add_done_callback(partial(_release_slot, slots))
+    return await asyncio.shield(task)
+
+
+def _release_slot(slots: asyncio.Semaphore, task: asyncio.Future[bytes]) -> None:
+    """정규화 스레드가 끝나면 자리를 돌려준다. 버려진 결과의 예외는 여기서 회수한다."""
+    slots.release()
+    if not task.cancelled():
+        task.exception()
 
 
 async def save_then_write[T](

@@ -12,7 +12,7 @@ from functools import partial
 from fastapi import APIRouter, Request
 
 from app.api.errors import http_errors
-from app.api.pipeline_schemas import StaffZeroRequest, StaffZeroResult
+from app.api.pipeline_schemas import PathId, StaffZeroRequest, StaffZeroResult
 from app.api.write_flows import WriteContext, spawn_rise_hook
 from app.services.meal_actions import StaffZeroReason, StaffZeroRecorded, record_staff_zero
 
@@ -21,17 +21,18 @@ router = APIRouter(prefix="/api", tags=["meal-orders"])
 
 @router.post("/meal-orders/{meal_order_id}/staff-zero")
 async def staff_zero(
-    request: Request, meal_order_id: str, body: StaffZeroRequest
+    request: Request, meal_order_id: PathId, body: StaffZeroRequest
 ) -> StaffZeroResult:
     """배식 칸마다 섭취 0으로 끼니를 기록한다.
 
-    발주 없음 404, 시연일 아님·`ordered` 아님·쓰기 불가 상태 409, 잘못된 본문 422.
+    발주 없음 404, 시연일 아님·`ordered` 아님·쓰기 불가 상태 409,
+    잘못된 본문·`meal_order_id` 64자 초과 422.
     """
     ctx = WriteContext.of(request)
     with http_errors():
         recorded = await ctx.shielded(
             _staff_zero_flow(ctx, meal_order_id, body.reason),
-            label=f"전량 기록 {meal_order_id}",
+            label=f"전량 기록 {meal_order_id!r}",
         )
     return StaffZeroResult.model_validate(recorded)
 
@@ -49,5 +50,5 @@ async def _staff_zero_flow(
             now=ctx.runtime.clock.now(),
         )
     )
-    spawn_rise_hook(ctx, recorded.outcome, label=f"전량 기록 {meal_order_id}")
+    spawn_rise_hook(ctx, recorded.outcome, label=f"전량 기록 {meal_order_id!r}")
     return recorded

@@ -7,14 +7,21 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
+
+# 워커들이 `asyncio.to_thread`로 동시에 부르므로 덧붙이기를 직렬화한다. 큰 줄은 운영체제가 부분
+# 쓰기로 나눌 수 있어, 잠금 없이는 줄이 섞여 JSON Lines가 깨질 수 있다.
+_WRITE_LOCK = threading.Lock()
 
 
 def append_intake_log(
     path: Path, *, photo_id: str, estimator: str, result: object, at: str
 ) -> None:
     """`result`를 한 줄 JSON으로 `path`에 덧붙인다. 상위 디렉토리가 없으면 만든다.
+
+    여러 스레드에서 불러도 된다. 한 줄 전체를 모듈 잠금 안에서 `write` 한 번으로 쓴다.
 
     `result`는 검증 전 응답이라 `EstimationResult`가 아니거나 필드 타입이 어긋날 수 있다.
     없는 필드는 `null`로, 직렬화할 수 없는 값은 문자열로 남긴다. `raw_response` 필드가 없는
@@ -32,10 +39,11 @@ def append_intake_log(
         "raw_response": getattr(result, "raw_response", repr(result)),
         "at": at,
     }
-    line = json.dumps(record, ensure_ascii=False, default=str)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(f"{line}\n")
+    line = json.dumps(record, ensure_ascii=False, default=str) + "\n"
+    with _WRITE_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line)
 
 
 def _as_list(value: object) -> Any:

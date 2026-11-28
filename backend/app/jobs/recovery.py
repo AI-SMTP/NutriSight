@@ -23,8 +23,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from app.nutrition.types import AlertLevel
-from app.services.generation import RecommendationDeps, is_rise, on_alert_evaluated
+from app.nutrition.types import AlertLevel, is_rise
+from app.services.generation import RecommendationDeps, on_alert_evaluated
 from app.services.unit_of_work import run_in_db
 from app.storage import pipeline, queries
 from app.storage.records import AlertRow

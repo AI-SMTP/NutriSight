@@ -7,16 +7,25 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from fastapi import UploadFile
 
 from app.api import write_flows
-from app.api.write_flows import WriteContext, discard_photo_file, save_then_write, spawn_rise_hook
+from app.api.write_flows import (
+    WriteContext,
+    discard_photo_file,
+    read_image,
+    save_then_write,
+    spawn_rise_hook,
+)
 from app.nutrition.types import AlertLevel
 from app.services.meal_outcome import MealOutcome
 from app.services.runtime import TaskRegistry
@@ -57,6 +66,7 @@ def _ctx(tmp_path: Path, writer: _Writer | None = None) -> WriteContext:
         recommendation_deps=cast(Any, object()),
         photos_dir=tmp_path / "photos",
         upload_max_bytes=1024,
+        normalize_slots=write_flows.new_normalize_slots(),
     )
 
 
@@ -167,3 +177,90 @@ async def test_spawn_rise_hook_logs_hook_failure_without_raising(
 
     assert calls == [("NS01", AlertLevel.NONE, "alert_NS01_2026-12-05_000001")]
     assert [r.levelno for r in caplog.records] == [logging.ERROR]
+
+
+# ---- 이미지 정규화 동시 실행 상한 ----
+
+
+class _BlockingNormalize:
+    """스레드에서 `release`가 풀릴 때까지 막히는 가짜 `normalize_image`. 동시 실행 수를 잰다."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.release = threading.Semaphore(0)
+        self.active = 0
+        self.max_active = 0
+        self.entered = 0
+
+    def __call__(self, data: bytes) -> bytes:
+        with self._lock:
+            self.active += 1
+            self.entered += 1
+            self.max_active = max(self.max_active, self.active)
+        try:
+            assert self.release.acquire(timeout=5.0), "정규화가 풀리지 않았다"
+            return data
+        finally:
+            with self._lock:
+                self.active -= 1
+
+
+def _upload(data: bytes = b"img") -> UploadFile:
+    return UploadFile(io.BytesIO(data))
+
+
+async def _wait_entered(fake: _BlockingNormalize, count: int) -> None:
+    async with asyncio.timeout(5.0):
+        while fake.entered < count:
+            await asyncio.sleep(0)
+
+
+async def test_read_image_bounds_concurrent_normalizations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _BlockingNormalize()
+    monkeypatch.setattr(write_flows, "normalize_image", fake)
+    slots = write_flows.new_normalize_slots()
+    uploads = 5
+    assert write_flows.MAX_CONCURRENT_NORMALIZATIONS < uploads
+
+    tasks = [
+        asyncio.create_task(read_image(_upload(), max_bytes=1024, slots=slots))
+        for _ in range(uploads)
+    ]
+    await _wait_entered(fake, write_flows.MAX_CONCURRENT_NORMALIZATIONS)
+    for released in range(uploads):
+        await _wait_entered(fake, released + 1)
+        fake.release.release()
+    results = await asyncio.wait_for(asyncio.gather(*tasks), 5.0)
+
+    assert results == [b"img"] * uploads
+    assert fake.max_active == write_flows.MAX_CONCURRENT_NORMALIZATIONS
+
+
+async def test_read_image_keeps_slot_until_thread_finishes_after_cancel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """요청이 취소돼도 스레드에서 도는 정규화가 끝날 때까지 자리를 내주지 않는다."""
+    fake = _BlockingNormalize()
+    monkeypatch.setattr(write_flows, "normalize_image", fake)
+    slots = write_flows.new_normalize_slots()
+    limit = write_flows.MAX_CONCURRENT_NORMALIZATIONS
+
+    first = [
+        asyncio.create_task(read_image(_upload(), max_bytes=1024, slots=slots))
+        for _ in range(limit)
+    ]
+    await _wait_entered(fake, limit)
+    for task in first:
+        task.cancel()
+    await asyncio.gather(*first, return_exceptions=True)
+    waiting = asyncio.create_task(read_image(_upload(), max_bytes=1024, slots=slots))
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    assert fake.entered == limit  # 취소된 요청의 스레드가 아직 자리를 쥐고 있다
+    for _ in range(limit + 1):
+        fake.release.release()
+    assert await asyncio.wait_for(waiting, 5.0) == b"img"
+    assert fake.max_active == limit

@@ -10,10 +10,12 @@ from __future__ import annotations
 import io
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
 
+from app.api.pipeline_schemas import ID_MAX_LENGTH
 from app.config import Settings
 from app.storage.db import connect
 from tests.api.pipeline_support import (
@@ -293,6 +295,77 @@ async def test_post_upload_with_bad_form_date_is_422(api: RunningApp) -> None:
     )
 
     assert response.status_code == 422
+
+
+# ---- 식별자 길이 상한 ----
+
+OVERLONG_ID = "N" * (ID_MAX_LENGTH + 1)
+
+
+async def test_post_upload_with_overlong_patient_id_is_422_without_trace(
+    api: RunningApp, pipeline_db: Path
+) -> None:
+    before = photo_ids(pipeline_db)
+
+    response = await api.client.post(
+        "/api/photos", data=post_form(patient_id=OVERLONG_ID), files=file_part(image_bytes())
+    )
+
+    assert response.status_code == 422
+    _assert_no_trace(api, pipeline_db, before)
+
+
+@pytest.mark.parametrize(
+    ("url", "body"),
+    [
+        pytest.param(f"/api/photos/{OVERLONG_ID}/retry", None, id="retry"),
+        pytest.param(
+            f"/api/meal-orders/{OVERLONG_ID}/staff-zero", {"reason": "refused"}, id="staff-zero"
+        ),
+    ],
+)
+async def test_write_route_with_overlong_path_id_is_422(
+    api: RunningApp, url: str, body: dict | None
+) -> None:
+    response = await api.client.post(url, json=body)
+
+    assert response.status_code == 422
+
+
+async def test_write_route_with_unknown_id_at_length_limit_is_404(api: RunningApp) -> None:
+    longest = "N" * ID_MAX_LENGTH
+
+    retry = await api.client.post(f"/api/photos/{longest}/retry")
+    staff_zero = await api.client.post(
+        f"/api/meal-orders/{longest}/staff-zero", json={"reason": "refused"}
+    )
+
+    assert (retry.status_code, staff_zero.status_code) == (404, 404)
+
+
+async def test_post_upload_task_label_quotes_patient_id(
+    api: RunningApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """사용자 입력은 `repr`로 태스크 라벨에 넣는다(고아 실패 로그에 줄바꿈이 들어가지 않는다)."""
+    labels: list[str] = []
+    real_run_shielded = api.runtime.tasks.run_shielded
+
+    async def recording_run_shielded(coro: Any, *, label: str) -> Any:
+        labels.append(label)
+        return await real_run_shielded(coro, label=label)
+
+    monkeypatch.setattr(api.runtime.tasks, "run_shielded", recording_run_shielded)
+
+    response = await api.client.post(
+        "/api/photos",
+        data=post_form(patient_id="NS01\nERROR forged"),
+        files=file_part(image_bytes()),
+    )
+
+    assert response.status_code == 404
+    (label,) = labels
+    assert "\n" not in label
+    assert repr("NS01\nERROR forged") in label
 
 
 # ---- 전량 기록 오류 ----

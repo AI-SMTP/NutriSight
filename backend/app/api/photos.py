@@ -18,7 +18,14 @@ from fastapi import APIRouter, Form, Request, UploadFile, status
 
 from app.api.deps import read_db
 from app.api.errors import http_errors
-from app.api.pipeline_schemas import MealDate, PhotoStatusView, PostPhotoAccepted, RetryAccepted
+from app.api.pipeline_schemas import (
+    ID_MAX_LENGTH,
+    MealDate,
+    PathId,
+    PhotoStatusView,
+    PostPhotoAccepted,
+    RetryAccepted,
+)
 from app.api.write_flows import WriteContext, read_image, save_then_write
 from app.nutrition.types import MealType
 from app.services.meal_actions import PhotoRetried, list_photos, retry_photo
@@ -40,21 +47,21 @@ def get_photos(request: Request, date: MealDate, meal: MealType) -> list[PhotoSt
 async def upload_post_photo(
     request: Request,
     file: UploadFile,
-    patient_id: Annotated[str, Form()],
+    patient_id: Annotated[str, Form(max_length=ID_MAX_LENGTH)],
     date: Annotated[MealDate, Form()],
     meal: Annotated[MealType, Form()],
 ) -> PostPhotoAccepted:
     """식후 사진을 등록한다. 기준 사진이 있으면 `queued`로 대기열에 넣고, 없으면 `waiting_baseline`.
 
     계획·환자 없음 404, 시연일 아님·발주 없음·쓰기 불가 상태 409, 상한 초과 413, 빈 파일·손상·
-    미지원 형식·잘못된 폼 422.
+    미지원 형식·잘못된 폼 422(`patient_id` 64자 초과 포함).
     """
     ctx = WriteContext.of(request)
     with http_errors():
-        jpeg = await read_image(file, max_bytes=ctx.upload_max_bytes)
+        jpeg = await read_image(file, max_bytes=ctx.upload_max_bytes, slots=ctx.normalize_slots)
         registered = await ctx.shielded(
             _post_photo_flow(ctx, jpeg, date, meal, patient_id),
-            label=f"식후 사진 등록 {patient_id} {date} {meal}",
+            label=f"식후 사진 등록 {patient_id!r} {date} {meal}",
         )
     return PostPhotoAccepted.model_validate(registered)
 
@@ -81,14 +88,15 @@ async def _post_photo_flow(
 
 
 @router.post("/photos/{photo_id}/retry", status_code=status.HTTP_202_ACCEPTED)
-async def retry(request: Request, photo_id: str) -> RetryAccepted:
+async def retry(request: Request, photo_id: PathId) -> RetryAccepted:
     """`failed` 현재 식후 사진을 다시 대기열에 넣는다.
 
-    사진 없음 404, 기준 사진·현재 식후 사진 아님·`failed` 아님·시연일 끼니 아님 409.
+    사진 없음 404, 기준 사진·현재 식후 사진 아님·`failed` 아님·시연일 끼니 아님 409,
+    `photo_id` 64자 초과 422.
     """
     ctx = WriteContext.of(request)
     with http_errors():
-        retried = await ctx.shielded(_retry_flow(ctx, photo_id), label=f"사진 재시도 {photo_id}")
+        retried = await ctx.shielded(_retry_flow(ctx, photo_id), label=f"사진 재시도 {photo_id!r}")
     return RetryAccepted.model_validate(retried)
 
 

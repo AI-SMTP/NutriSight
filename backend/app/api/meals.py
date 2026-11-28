@@ -50,7 +50,7 @@ async def upload_baseline(
     """
     ctx = WriteContext.of(request)
     with http_errors():
-        jpeg = await read_image(file, max_bytes=ctx.upload_max_bytes)
+        jpeg = await read_image(file, max_bytes=ctx.upload_max_bytes, slots=ctx.normalize_slots)
         registered = await ctx.shielded(
             _baseline_flow(ctx, jpeg, date, meal), label=f"기준 사진 등록 {date} {meal}"
         )

@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from app.intake.log import append_intake_log
 from app.intake.types import EstimationResult, QualityIssue, SlotEstimate, SlotStatus
@@ -148,3 +155,60 @@ def test_append_intake_log_keeps_response_that_is_not_estimation_result(tmp_path
     assert record["meal_order_id"] is None
     assert record["slots"] is None
     assert "NS07_2026-11-23_lunch" in record["raw_response"]
+
+
+class _SplittingHandle:
+    """`write` 한 번을 두 번의 부분 쓰기로 나누고 그 사이에 다른 스레드에 양보하는 파일 핸들.
+
+    운영체제가 큰 쓰기를 부분 쓰기로 나눌 수 있는 상황을 결정적으로 흉내 낸다.
+    """
+
+    def __init__(self, handle: Any) -> None:
+        self._handle = handle
+
+    def __enter__(self) -> _SplittingHandle:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._handle.close()
+
+    def write(self, text: str) -> int:
+        middle = len(text) // 2
+        self._handle.write(text[:middle])
+        self._handle.flush()
+        time.sleep(0.001)
+        self._handle.write(text[middle:])
+        self._handle.flush()
+        return len(text)
+
+
+def test_append_intake_log_keeps_lines_whole_under_concurrent_appends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """여러 워커 스레드가 큰 줄을 동시에 덧붙여도(부분 쓰기가 생겨도) 줄이 섞이지 않는다."""
+    log_path = tmp_path / "intake.jsonl"
+    threads_n, per_thread, raw_size = 8, 10, 64 * 1024
+    barrier = threading.Barrier(threads_n)
+    real_open = Path.open
+    monkeypatch.setattr(
+        Path, "open", lambda self, *a, **kw: _SplittingHandle(real_open(self, *a, **kw))
+    )
+
+    def append_many(index: int) -> None:
+        result = replace(_result("NS07_2026-11-23_lunch"), raw_response=str(index) * raw_size)
+        barrier.wait()
+        for n in range(per_thread):
+            append_intake_log(
+                log_path, photo_id=f"photo_{index}_{n}", estimator="fake", result=result, at="t"
+            )
+
+    with ThreadPoolExecutor(max_workers=threads_n) as pool:
+        list(pool.map(append_many, range(threads_n)))
+    monkeypatch.undo()
+
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == threads_n * per_thread
+    for line in lines:
+        record = json.loads(line)
+        index = record["photo_id"].split("_")[1]
+        assert record["raw_response"] == index * raw_size

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 
 from app.events.bus import Event
-from app.nutrition.types import AlertLevel, AlertRules, NutritionEngine
+from app.nutrition.types import AlertLevel, AlertRules, NutritionEngine, alert_rank, is_rise
 from app.services.clock import bump_after, format_app_timestamp
 from app.services.patients import compute_daily_intake, daily_rows
 from app.services.unit_of_work import WriteResult
@@ -23,7 +23,6 @@ INTAKE_UPDATED_EVENT = "intake.updated"
 ALERT_CHANGED_EVENT = "alert.changed"
 _ALERT_SEQ_WIDTH = 6
 _END_OF_DAY = time(23, 59, 59, 999999)
-_LEVEL_RANK = {AlertLevel.NONE: 0, AlertLevel.CAUTION: 1, AlertLevel.WARNING: 2}
 
 
 @dataclass(frozen=True)
@@ -70,14 +69,9 @@ def apply_meal_outcome(
         alert_id=alert_id,
         level=alert.level,
         previous_level=previous_level,
-        rose=_rank(alert.level) > _rank(previous_level),
+        rose=is_rise(previous_level, alert.level),
     )
     return WriteResult(outcome, _events(outcome, meal_order_id, evaluated_at))
-
-
-def _rank(level: AlertLevel | None) -> int:
-    """`none < caution < warning` 순위. `None`은 `none`과 같다."""
-    return _LEVEL_RANK[level or AlertLevel.NONE]
 
 
 def _evaluated_at(day: date, now: datetime, prior_text: str | None) -> str:
@@ -102,7 +96,7 @@ def _events(outcome: MealOutcome, meal_order_id: str, at: str) -> tuple[Event, .
             "at": at,
         },
     )
-    if _rank(outcome.level) == _rank(outcome.previous_level):
+    if alert_rank(outcome.level) == alert_rank(outcome.previous_level):
         return (intake_event,)
     previous = None if outcome.previous_level is None else str(outcome.previous_level)
     alert_event = Event(
