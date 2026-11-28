@@ -343,3 +343,21 @@ def max_evaluated_at_on(conn: sqlite3.Connection, patient_id: str, day: date) ->
         (patient_id, day.isoformat()),
     ).fetchone()
     return row[0]
+
+
+def has_card_since_alert(conn: sqlite3.Connection, patient_id: str, alert_id: str) -> bool:
+    """그 환자의 추천 카드 중 판정 `alert_id` 또는 그보다 뒤 판정을 가리키는 것이 있는가.
+
+    상태는 따지지 않는다. 판정 순서는 `(evaluated_at, alert_id)`이다. 없는 판정이면 False.
+    """
+    row = conn.execute(
+        "SELECT 1 FROM recommendations AS r "
+        "JOIN alerts AS a ON a.alert_id = r.alert_id AND a.patient_id = r.patient_id "
+        "JOIN alerts AS base ON base.alert_id = ? AND base.patient_id = r.patient_id "
+        "WHERE r.patient_id = ? "
+        "AND (a.evaluated_at > base.evaluated_at "
+        "OR (a.evaluated_at = base.evaluated_at AND a.alert_id >= base.alert_id)) "
+        "LIMIT 1",
+        (alert_id, patient_id),
+    ).fetchone()
+    return row is not None

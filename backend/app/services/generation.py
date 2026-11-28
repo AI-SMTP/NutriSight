@@ -254,7 +254,7 @@ def read_alert_level(conn: sqlite3.Connection, patient_id: str, alert_id: str) -
     return row.level
 
 
-def _is_rise(previous_level: AlertLevel | None, level: AlertLevel) -> bool:
+def is_rise(previous_level: AlertLevel | None, level: AlertLevel) -> bool:
     """`level`이 `previous_level`보다 높은가. `None`은 `NONE`으로 본다."""
     previous = AlertLevel.NONE if previous_level is None else previous_level
     return _LEVEL_RANK[level] > _LEVEL_RANK[previous]
@@ -281,6 +281,6 @@ async def on_alert_evaluated(
         partial(read_alert_level, patient_id=patient_id, alert_id=alert_id),
         mode="read",
     )
-    if not _is_rise(previous_level, level):
+    if not is_rise(previous_level, level):
         return None
     return await create_recommendation(patient_id, mode="auto", deps=deps)
