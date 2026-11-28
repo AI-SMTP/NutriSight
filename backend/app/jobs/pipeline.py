@@ -5,6 +5,11 @@ claim → 섭취 추정(시간 제한·자동 재시도) → 분석 로그 → �
 토큰 조건이다. 끝 상태는 `done`·`not_determinable`·`failed` 중 하나이고, 토큰이 맞지 않으면
 (기준 사진 교체 등) 아무것도 쓰지 않고 끝난다.
 
+예상 밖 예외: claim 뒤 이름 붙인 실패가 아닌 예외도 그 단계 이름으로 실패 처리한다
+(`"<stage>: <예외 이름>: <메시지>"`). 사진 경로가 `photos_dir` 밖이거나 파일이 없으면 파일을
+열지 않고 `intake` 실패다. 실패 처리 쓰기까지 실패하면 ERROR 로그만 남긴다(사진은 `analyzing`).
+`CancelledError`는 잡지 않는다.
+
 경고 상승 훅: 판단 가능 사진은 추천 단계에서 기다리고, 판단 불가·실패 경로는
 `runtime.tasks.spawn`으로 띄우고 기다리지 않는다.
 """
@@ -22,8 +27,11 @@ from app.intake.types import EstimationError, EstimationRequest, IntakeEstimator
 from app.intake.validation import InvalidEstimationError, validate_estimation
 from app.jobs.pipeline_writes import (
     STAGE_INTAKE,
+    STAGE_RECOMMENDATION,
     Claimed,
+    JobContext,
     OutcomeError,
+    Recorded,
     StageError,
     claim_photo,
     finish_recommendation,
@@ -58,7 +66,9 @@ class PipelineDeps:
 
 
 @dataclass(frozen=True)
-class _EstimateFailed:
+class _Failure:
+    """이름 붙인 `intake` 단계 실패(추정 실패·시간 초과·사진 경로 문제)의 사유."""
+
     reason: str
 
 
@@ -70,23 +80,41 @@ async def process_photo(photo_id: str, *, deps: PipelineDeps) -> None:
     )
     if claimed is None:
         return
+    try:
+        await _process_claimed(deps, claimed)
+    except Exception as err:
+        # 예상 밖 예외(스펙 3.6): 사진이 아직 `intake` 단계이므로 그 이름으로 claim 토큰 조건 실패
+        # 처리한다. 기록 반영이 커밋된 뒤라면 토큰이 맞지 않아 아무것도 쓰지 않는다. 추천 단계의
+        # 예외는 `_finish_recorded`가 새 토큰으로 처리한다. 취소(`CancelledError`)는 잡지 않는다.
+        await _fail_safely(deps, claimed, STAGE_INTAKE, _describe(err))
+
+
+async def _process_claimed(deps: PipelineDeps, claimed: Claimed) -> None:
+    """claim 뒤 2~6단계. 이름 붙인 실패는 여기서 실패 처리하고, 그 밖의 예외는 올린다."""
+    runtime = deps.runtime
     ctx = claimed.context
+    photo_id = ctx.photo_id
+    images = _resolve_images(deps, ctx)
+    if isinstance(images, _Failure):
+        await _fail_safely(deps, claimed, STAGE_INTAKE, images.reason)
+        return
+    baseline_image, post_image = images
     request = EstimationRequest(
         meal_order_id=ctx.meal_order_id,
-        baseline_image=deps.var_dir / ctx.baseline_file_path,
-        post_image=deps.var_dir / ctx.post_file_path,
+        baseline_image=baseline_image,
+        post_image=post_image,
         slots=ctx.slots,
     )
 
     raw = await _estimate(deps, request)
-    if isinstance(raw, _EstimateFailed):
-        await _fail(deps, claimed, STAGE_INTAKE, raw.reason)
+    if isinstance(raw, _Failure):
+        await _fail_safely(deps, claimed, STAGE_INTAKE, raw.reason)
         return
     await _log(deps, photo_id, raw)
     try:
         result = validate_estimation(request, raw, deps.estimator.name)
     except InvalidEstimationError as err:
-        await _fail(deps, claimed, STAGE_INTAKE, f"invalid response: {err.reason}")
+        await _fail_safely(deps, claimed, STAGE_INTAKE, f"invalid response: {err.reason}")
         return
 
     try:
@@ -100,20 +128,54 @@ async def process_photo(photo_id: str, *, deps: PipelineDeps) -> None:
             )
         )
     except StageError as err:
-        await _fail(deps, claimed, err.stage, err.reason)
+        await _fail_safely(deps, claimed, err.stage, err.reason)
         return
-    if recorded is None:
-        return
+    if recorded is not None:
+        await _finish_recorded(deps, ctx, recorded)
+
+
+async def _finish_recorded(deps: PipelineDeps, ctx: JobContext, recorded: Recorded) -> None:
+    """기록 반영 뒤: 판단 불가면 상승 훅을 띄우고, 판단 가능하고 수준이 올랐으면 추천 단계로 간다.
+
+    기록 반영이 토큰을 바꿨으므로 추천 단계의 예상 밖 예외는 새 토큰으로 `recommendation` 실패
+    처리한다.
+    """
     if recorded.photo_status == "not_determinable":
-        _spawn_hook_if_rose(deps, recorded.outcome, photo_id)
+        _spawn_hook_if_rose(deps, recorded.outcome, ctx.photo_id)
     elif recorded.outcome.rose:
-        await _recommend(deps, Claimed(ctx, recorded.token), recorded.outcome)
+        recommending = Claimed(ctx, recorded.token)
+        try:
+            await _recommend(deps, recommending, recorded.outcome)
+        except Exception as err:
+            await _fail_safely(deps, recommending, STAGE_RECOMMENDATION, _describe(err))
+
+
+def _describe(err: Exception) -> str:
+    """예상 밖 예외의 실패 사유 `"<예외 이름>: <메시지>"`."""
+    return f"{type(err).__name__}: {err}"
+
+
+def _resolve_images(deps: PipelineDeps, ctx: JobContext) -> tuple[Path, Path] | _Failure:
+    """기준·식후 사진 경로를 `var_dir`에 붙여 `resolve()`한다. 파일은 열지 않는다.
+
+    `photos_dir` 밖이거나 파일이 없으면 `_Failure`(사유)를 돌려준다.
+    """
+    photos_dir = deps.photos_dir.resolve()
+    resolved: list[Path] = []
+    for label, file_path in (("baseline", ctx.baseline_file_path), ("post", ctx.post_file_path)):
+        path = (deps.var_dir / file_path).resolve()
+        if not path.is_relative_to(photos_dir):
+            return _Failure(f"{label} photo path outside photos dir: {file_path}")
+        if not path.is_file():
+            return _Failure(f"{label} photo file not found: {file_path}")
+        resolved.append(path)
+    return resolved[0], resolved[1]
 
 
 async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
     """시간 제한 안에서 추정기를 부른다. `EstimationError`·시간 초과면 `auto_retries`회 다시 부른다.
 
-    결과(검증 전) 또는 모두 실패했을 때 `_EstimateFailed`를 돌려준다. 그 밖의 예외는 올린다.
+    결과(검증 전) 또는 모두 실패했을 때 `_Failure`를 돌려준다. 그 밖의 예외는 올린다.
     """
     reason = ""
     for attempt in range(deps.auto_retries + 1):
@@ -130,7 +192,7 @@ async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
             request.meal_order_id,
             reason,
         )
-    return _EstimateFailed(reason)
+    return _Failure(reason)
 
 
 async def _log(deps: PipelineDeps, photo_id: str, raw: object) -> None:
@@ -168,6 +230,19 @@ async def _fail(deps: PipelineDeps, claimed: Claimed, stage: str, reason: str) -
         )
     if failed is not None and failed.outcome is not None:
         _spawn_hook_if_rose(deps, failed.outcome, claimed.context.photo_id)
+
+
+async def _fail_safely(deps: PipelineDeps, claimed: Claimed, stage: str, reason: str) -> None:
+    """실패 처리. 그 쓰기까지 예외면 ERROR 로그만 남긴다(사진은 `analyzing`, 시작 때 복구)."""
+    try:
+        await _fail(deps, claimed, stage, reason)
+    except Exception:
+        logger.exception(
+            "실패 처리 쓰기가 실패해 사진이 analyzing으로 남는다: %s (%s: %s)",
+            claimed.context.photo_id,
+            stage,
+            reason,
+        )
 
 
 def _spawn_hook_if_rose(deps: PipelineDeps, outcome: MealOutcome, photo_id: str) -> None:

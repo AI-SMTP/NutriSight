@@ -246,6 +246,7 @@ class PipelineEnvs:
             timeout_s=timeout_s,
             auto_retries=auto_retries,
         )
+        write_photo_files(self._db, self._var_dir)
         env = PipelineEnv(db=self._db, runtime=runtime, deps=deps)
         real_publish = runtime.bus.publish
 
@@ -259,6 +260,17 @@ class PipelineEnvs:
 
 
 # DB 준비·조회 ------------------------------------------------------------------
+
+
+def write_photo_files(db: Path, var_dir: Path) -> None:
+    """DB의 사진 중 파일이 없는 것에 빈 자리표시 파일을 `var_dir` 기준 경로로 쓴다."""
+    with connect(db) as conn:
+        paths = [row[0] for row in conn.execute("SELECT file_path FROM photos").fetchall()]
+    for file_path in paths:
+        target = var_dir / file_path
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"placeholder")
 
 
 def add_baseline(db: Path, now: datetime = SETUP_NOW) -> str:
