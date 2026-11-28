@@ -234,3 +234,17 @@ class PlanOrderRow:
     post_photo_id: str | None
     post_status: str | None
     post_stage: str | None
+
+
+@dataclass(frozen=True)
+class OrderStateRow:
+    """쓰기 검사용 발주 상태 (전량 기록·재시도, 스펙 3.3). `on`·`meal`은 배식 계획 값이다."""
+
+    meal_order_id: str
+    patient_id: str
+    meal_plan_id: str
+    on: date
+    meal: MealType
+    order_status: OrderStatus
+    record_status: RecordStatus
+    post_photo_id: str | None

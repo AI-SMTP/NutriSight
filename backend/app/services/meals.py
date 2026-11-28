@@ -41,6 +41,7 @@ __all__ = [
     "photo_status_event",
     "register_baseline",
     "register_post_photo",
+    "requeue_photo",
     "require_demo_day",
     "require_meal_plan",
 ]
@@ -296,7 +297,7 @@ def register_baseline(
     for current in pipeline.list_current_post_photos(conn, plan.meal_plan_id):
         if current.status not in REQUEUE_STATUSES:
             continue
-        photo = _requeue(conn, current.photo_id, current.status, current.updated_at, now)
+        photo = requeue_photo(conn, current.photo_id, current.status, current.updated_at, now)
         pipeline.set_order_photo(
             conn,
             current.meal_order_id,
@@ -310,7 +311,7 @@ def register_baseline(
     return WriteResult(value, tuple(events))
 
 
-def _requeue(
+def requeue_photo(
     conn: sqlite3.Connection, photo_id: str, status: str, updated_at: str, now: datetime
 ) -> PhotoRow:
     """사진을 `queued`로 바꾸고(`stage`·`outcome`·`error` 비움) 바뀐 행을 돌려준다."""

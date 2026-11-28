@@ -12,9 +12,10 @@ from collections.abc import Iterable
 from dataclasses import asdict, fields
 from datetime import date
 
-from app.nutrition.types import AlertResult, DailyIntake, OrderStatus, RecordStatus
+from app.nutrition.types import AlertResult, DailyIntake, MealType, OrderStatus, RecordStatus
 from app.storage.codec import alert_columns, daily_intake_columns, quality_issues_to_json
 from app.storage.records import (
+    OrderStateRow,
     PhotoInsert,
     PhotoRow,
     PhotoStatusRow,
@@ -120,6 +121,28 @@ def get_order_patient_day(conn: sqlite3.Connection, meal_order_id: str) -> tuple
         (meal_order_id,),
     ).fetchone()
     return None if row is None else (row[0], date.fromisoformat(row[1]))
+
+
+def get_order_state(conn: sqlite3.Connection, meal_order_id: str) -> OrderStateRow | None:
+    """발주의 환자·계획·날짜·끼니·상태·현재 식후 사진. 발주가 없으면 None."""
+    row = conn.execute(
+        "SELECT o.meal_order_id, o.patient_id, o.meal_plan_id, p.date, p.meal, o.order_status, "
+        "o.record_status, o.post_photo_id FROM meal_orders AS o "
+        "JOIN meal_plans AS p ON p.meal_plan_id = o.meal_plan_id WHERE o.meal_order_id = ?",
+        (meal_order_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return OrderStateRow(
+        meal_order_id=row["meal_order_id"],
+        patient_id=row["patient_id"],
+        meal_plan_id=row["meal_plan_id"],
+        on=date.fromisoformat(row["date"]),
+        meal=MealType(row["meal"]),
+        order_status=OrderStatus(row["order_status"]),
+        record_status=RecordStatus(row["record_status"]),
+        post_photo_id=row["post_photo_id"],
+    )
 
 
 def first_order_date(conn: sqlite3.Connection, patient_id: str) -> date | None:

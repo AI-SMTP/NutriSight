@@ -20,8 +20,10 @@ from app.nutrition.types import (
     AlertResult,
     DailyIntake,
     DailyTarget,
+    MealType,
     Nutrient,
     NutrientEvidence,
+    OrderStatus,
     RecordStatus,
     TargetSource,
 )
@@ -31,6 +33,7 @@ from app.storage.pipeline import (
     detach_order_photo,
     first_order_date,
     get_order_patient_day,
+    get_order_state,
     get_photo,
     insert_alert,
     insert_photo,
@@ -44,7 +47,13 @@ from app.storage.pipeline import (
     upsert_daily_intake,
 )
 from app.storage.queries import get_latest_alert, list_daily_intakes, list_meal_orders
-from app.storage.records import MealOrder, PhotoInsert, PhotoRow, SlotIntakeRow
+from app.storage.records import (
+    MealOrder,
+    OrderStateRow,
+    PhotoInsert,
+    PhotoRow,
+    SlotIntakeRow,
+)
 from tests.storage.demo import DEMO
 
 PLAN_ID = "2026-12-05_breakfast_general"
@@ -376,6 +385,20 @@ def test_get_order_patient_day_returns_patient_and_plan_date_or_none(conn):
     assert get_order_patient_day(conn, ORDER_NS01) == ("NS01", DEMO)
     assert get_order_patient_day(conn, RECORDED_ORDER) == ("NS01", date(2026, 11, 28))
     assert get_order_patient_day(conn, "missing") is None
+
+
+def test_get_order_state_returns_plan_and_status_or_none(conn):
+    assert get_order_state(conn, ORDER_NS01) == OrderStateRow(
+        meal_order_id=ORDER_NS01,
+        patient_id="NS01",
+        meal_plan_id=PLAN_ID,
+        on=DEMO,
+        meal=MealType.BREAKFAST,
+        order_status=OrderStatus.ORDERED,
+        record_status=RecordStatus.NOT_RECORDED,
+        post_photo_id=None,
+    )
+    assert get_order_state(conn, "missing") is None
 
 
 def test_first_order_date_returns_earliest_plan_date_or_none(conn):
