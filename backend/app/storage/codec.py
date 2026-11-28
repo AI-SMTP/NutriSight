@@ -1,6 +1,8 @@
 """DB TEXT 열의 인코딩·디코딩 짝 (스펙 3.4 JSON 필드, 3.7 시드 적재).
 
 시드 적재는 `*_to_json`·`format_basis_period`로 쓰고, 조회 함수는 `*_from_json`으로 읽는다.
+`daily_intakes`·`alerts` 행은 `daily_intake_columns`·`alert_columns`로 만들어 시드 적재와
+끼니 기록 반영이 같은 인코딩을 쓴다.
 한 곳에 짝을 두어 쓰는 형식과 읽는 형식이 어긋나지 않게 한다. JSON은 한글을 그대로 쓴다.
 알 수 없는 열거값은 `ValueError`다.
 """
@@ -13,7 +15,7 @@ from datetime import date
 from typing import Any
 
 from app.intake.types import QualityIssue
-from app.nutrition.types import Nutrient, NutrientEvidence
+from app.nutrition.types import AlertResult, DailyIntake, Nutrient, NutrientEvidence
 from app.services.ports import AddedBy, EvidenceRef, PrescriptionType, RecommendationItem
 
 
@@ -84,6 +86,37 @@ def format_basis_period(start: date | None, end: date | None) -> str | None:
     if start is None or end is None:
         return None
     return f"{start.isoformat()}~{end.isoformat()}"
+
+
+def daily_intake_columns(patient_id: str, day: date, intake: DailyIntake) -> dict[str, object]:
+    """`daily_intakes` 행의 열 이름 → 값. 시드 적재와 끼니 기록 반영이 함께 쓴다."""
+    return {
+        "patient_id": patient_id,
+        "date": day.isoformat(),
+        "energy_kcal": intake.energy_kcal,
+        "protein_g": intake.protein_g,
+        "energy_pct": intake.energy_pct,
+        "protein_pct": intake.protein_pct,
+        "recorded_meals": intake.recorded_meals,
+        "unrecorded_meals": intake.unrecorded_meals,
+        "npo_meals": intake.npo_meals,
+    }
+
+
+def alert_columns(
+    alert_id: str, patient_id: str, evaluated_at: str, alert: AlertResult
+) -> dict[str, object]:
+    """`alerts` 행의 열 이름 → 값. `evaluated_at`은 호출자가 정한 로컬 시각 문자열이다."""
+    return {
+        "alert_id": alert_id,
+        "patient_id": patient_id,
+        "evaluated_at": evaluated_at,
+        "level": str(alert.level),
+        "basis_period": format_basis_period(alert.period_start, alert.period_end),
+        "basis_values": evidence_to_json(alert.evidence),
+        "nutrients": nutrients_to_json(alert.nutrients),
+        "unrecorded_meals": alert.unrecorded_meals,
+    }
 
 
 def _item_to_dict(item: RecommendationItem) -> dict[str, Any]:
