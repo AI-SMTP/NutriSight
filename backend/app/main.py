@@ -18,6 +18,7 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.events import router as events_router
 from app.api.meal_orders import router as meal_orders_router
 from app.api.meals import router as meals_router
 from app.api.patients import router as patients_router
@@ -212,6 +213,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(meals_router)
     application.include_router(photos_router)
     application.include_router(meal_orders_router)
+    application.include_router(events_router)
 
     # 모든 `/api` 라우트를 등록한 뒤에 정적 제공을 건다(참조 문서 '정적 제공과 SPA 대체 응답').
     _register_frontend(application, resolved.frontend_dist)
