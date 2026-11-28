@@ -17,11 +17,12 @@ from pathlib import Path
 import pytest
 
 from app.config import Settings, StoragePaths
+from app.nutrition.types import AlertLevel
 from app.storage import seed_reset
 from app.storage.db import connect
 from app.storage.errors import ResetCleanupError, StoragePrepareError
 from app.storage.photos import new_photo_id, save_photo_bytes
-from app.storage.queries import get_demo_date
+from app.storage.queries import get_demo_date, list_alerts
 from app.storage.seed import CLEANUP_PENDING_KEY, ensure_storage
 from tests.storage.demo import DEMO
 from tests.storage.dump import TableDump, table_dump
@@ -33,6 +34,7 @@ from tests.storage.reset_support import (
     tmp_files,
     with_suffixes,
 )
+from tests.test_nutrition_engine_seed import D_MINUS_1, DEMO_DATE
 
 # 구현 상수와 독립된 기대값(oracle)이다(`reset_support.py` 참고).
 CHECKPOINT_SUFFIXES = ("", "-wal", "-shm")
@@ -124,6 +126,16 @@ def test_ensure_storage_seeds_empty_var_with_configured_demo_date(
 
     with connect(paths.app_db) as conn:
         assert get_demo_date(conn) == DEMO
+
+
+def test_ensure_storage_default_settings_seed_with_rule_engine(
+    default_settings_var_dir: Path, paths: StoragePaths
+) -> None:
+    ensure_storage(_settings(default_settings_var_dir), today=DEMO_DATE)
+
+    with connect(paths.app_db) as conn:
+        (alert,) = list_alerts(conn, "NS03", D_MINUS_1, D_MINUS_1)
+    assert alert.level is AlertLevel.CAUTION
 
 
 def test_ensure_storage_without_today_uses_real_today(var_dir: Path, paths: StoragePaths) -> None:

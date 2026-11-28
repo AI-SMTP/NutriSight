@@ -43,7 +43,7 @@ def test_default_settings_put_default_implementations_on_app_state(
     app = create_app(Settings(_env_file=None))
 
     assert isinstance(app.state.intake_estimator, FakeEstimator)
-    assert isinstance(app.state.nutrition_engine, FakeNutritionEngine)
+    assert isinstance(app.state.nutrition_engine, RuleBasedNutritionEngine)
     assert isinstance(app.state.guideline_search, FakeGuidelineSearch)
     assert isinstance(app.state.patient_data, SqlitePatientData)
     assert isinstance(app.state.recommendation_generator, FakeRecommendationGenerator)

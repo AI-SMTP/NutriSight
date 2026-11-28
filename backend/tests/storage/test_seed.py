@@ -462,8 +462,13 @@ class _LowTargetEngine(FakeNutritionEngine):
         return DailyTarget(energy_kcal=1000.0, protein_g=40.0, source=TargetSource.TEAM_SET)
 
 
-def test_build_engine_default_is_fake() -> None:
+def test_build_engine_follows_env_pinned_fake() -> None:
+    """`tests/conftest.py`가 환경 변수로 고정한 `fake`를 읽는다. 기본값 검증이 아니다."""
     assert isinstance(build_engine(Settings(_env_file=None)), FakeNutritionEngine)
+
+
+def test_build_engine_default_is_rule_based(clean_settings_env: pytest.MonkeyPatch) -> None:
+    assert isinstance(build_engine(Settings(_env_file=None)), RuleBasedNutritionEngine)
 
 
 def test_build_engine_rule_is_rule_based() -> None:

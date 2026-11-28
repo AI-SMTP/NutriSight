@@ -23,6 +23,18 @@ def pending_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
+@pytest.fixture
+def default_settings_var_dir(
+    clean_settings_env: pytest.MonkeyPatch, isolated_var_dir: Path
+) -> Path:
+    """설정 환경 변수를 지워 필드 기본값을 쓰게 하되 `VAR_DIR`만 임시 경로로 다시 고정한다.
+
+    `clean_settings_env`는 `VAR_DIR`도 지운다. 그대로 저장소에 쓰면 저장소의 `var/`가 리셋된다.
+    """
+    clean_settings_env.setenv("VAR_DIR", str(isolated_var_dir))
+    return isolated_var_dir
+
+
 @pytest.fixture(scope="session")
 def fresh_dump(tmp_path_factory: pytest.TempPathFactory, seeded_db: Path) -> TableDump:
     """같은 D로 새로 적재한 DB의 전체 내용(`seeded_at` 제외)."""

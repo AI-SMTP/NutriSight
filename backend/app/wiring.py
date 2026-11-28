@@ -18,8 +18,9 @@
 2. 아래 해당 등록부에 이름으로 추가한다. 예: `"vlm": _build_vlm_estimator`
 3. 환경 변수(또는 `backend/.env`)로 고른다. 예: `INTAKE_ADAPTER=vlm`
 
-외부 SDK·파일 읽기가 없는 순수 모듈(Fake 구현, 규칙 기반 판단 알고리즘 `rule`)은 1번의 예외로
-모듈 상단에서 import한다. 기본 환자 데이터 포트 `sqlite`는 1번 규칙대로 함수 안에서 import한다.
+외부 SDK·파일 읽기가 없는 순수 모듈(Fake 구현, 기본 판단 알고리즘인 규칙 기반 `rule`)은 1번의
+예외로 모듈 상단에서 import한다. 기본 환자 데이터 포트 `sqlite`는 1번 규칙대로 함수 안에서
+import한다.
 
 | 등록부 | 설정(환경 변수) | `app.state` 속성 |
 | --- | --- | --- |
