@@ -106,6 +106,26 @@ def update_photo_status(
 # 발주 ----------------------------------------------------------------------
 
 
+def get_order_patient_day(conn: sqlite3.Connection, meal_order_id: str) -> tuple[str, date] | None:
+    """발주의 환자와 배식 계획 날짜. 발주가 없으면 None."""
+    row = conn.execute(
+        "SELECT o.patient_id, p.date FROM meal_orders AS o "
+        "JOIN meal_plans AS p ON p.meal_plan_id = o.meal_plan_id WHERE o.meal_order_id = ?",
+        (meal_order_id,),
+    ).fetchone()
+    return None if row is None else (row[0], date.fromisoformat(row[1]))
+
+
+def first_order_date(conn: sqlite3.Connection, patient_id: str) -> date | None:
+    """그 환자의 가장 이른 발주 날짜(배식 계획 날짜). 발주가 없으면 None."""
+    row = conn.execute(
+        "SELECT MIN(p.date) FROM meal_orders AS o "
+        "JOIN meal_plans AS p ON p.meal_plan_id = o.meal_plan_id WHERE o.patient_id = ?",
+        (patient_id,),
+    ).fetchone()
+    return None if row[0] is None else date.fromisoformat(row[0])
+
+
 def set_order_photo(
     conn: sqlite3.Connection,
     meal_order_id: str,

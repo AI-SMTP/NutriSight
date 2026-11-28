@@ -216,6 +216,22 @@ def _daily_rows(
     return tuple(result)
 
 
+def compute_daily_intake(
+    conn: sqlite3.Connection, engine: NutritionEngine, patient_id: str, day: date
+) -> DailyIntake:
+    """그날 발주 전체를 현재 `record_status` 그대로 엔진으로 계산한 일별 섭취(저장 행 무시).
+
+    `pending` 끼니를 어떻게 셀지는 엔진 규칙을 따른다. 환자 없음 → `PatientNotFoundError`.
+    """
+    patient = require_patient(conn, patient_id)
+    profile, targets, weights = _engine_inputs(
+        patient, queries.get_patient_history(conn, patient_id)
+    )
+    target = engine.daily_target(profile, targets, weights, day)
+    orders = queries.list_meal_orders(conn, patient_id, day, day)
+    return engine.daily_intake(day, tuple(_meal_record(o) for o in orders), target)
+
+
 def left_menus(
     conn: sqlite3.Connection, patient_id: str, start: date, end: date
 ) -> tuple[LeftMenu, ...]:

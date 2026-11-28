@@ -29,6 +29,8 @@ from app.storage.db import connect
 from app.storage.pipeline import (
     count_t3_alerts,
     detach_order_photo,
+    first_order_date,
+    get_order_patient_day,
     get_photo,
     insert_alert,
     insert_photo,
@@ -368,3 +370,14 @@ def test_max_evaluated_at_on_returns_max_of_that_day_or_none(conn):
     insert_alert(conn, "alert_NS01_2026-12-05_000002", "NS01", T1, _alert(AlertLevel.NONE))
 
     assert max_evaluated_at_on(conn, "NS01", DEMO) == T2
+
+
+def test_get_order_patient_day_returns_patient_and_plan_date_or_none(conn):
+    assert get_order_patient_day(conn, ORDER_NS01) == ("NS01", DEMO)
+    assert get_order_patient_day(conn, RECORDED_ORDER) == ("NS01", date(2026, 11, 28))
+    assert get_order_patient_day(conn, "missing") is None
+
+
+def test_first_order_date_returns_earliest_plan_date_or_none(conn):
+    assert first_order_date(conn, "NS01") == date(2026, 11, 28)
+    assert first_order_date(conn, "missing") is None
