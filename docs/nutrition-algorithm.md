@@ -166,8 +166,8 @@
 | 작업 | 전달 내용 |
 | --- | --- |
 | 영양 엔진 | 구현 파일을 `backend/app/nutrition/engine.py`로 두는 안이다. 기존 계약으로 네 메서드를 작성하고 계약·업무·시드 검산 테스트를 적용한다. 새 의존성은 없다. |
-| 설정 등록 | `backend/app/wiring.py`의 `NUTRITION_ENGINES`에 등록해 `NUTRITION_ENGINE` 설정으로 선택할 수 있게 한다. T3(사진 흐름)가 같은 파일의 바로 위 `INTAKE_ESTIMATORS` 줄을 고치므로, **등록과 기본값 전환은 T3 머지 뒤 작은 변경으로 한다.** 엔진 구현·테스트는 그 전에 머지할 수 있다. |
-| T2 저장소 (결정됨) | 시드의 일별 섭취와 경고는 적재할 때 설정된 엔진으로 계산한다. 금식 발주의 비어 있는 기록 상태는 `not_recorded`로 바꿔 넣는다. 엔진을 등록한 뒤에는 앱을 끄고 `uv run python -m scripts.seed`로 리셋해야 파생 테이블이 실제 엔진 값이 된다([저장소 참조 문서](specs/storage-seed.md) '시연 전 준비'). |
+| 설정 등록 | `backend/app/wiring.py`의 `NUTRITION_ENGINES`에 `"rule"`로 등록했고, `NUTRITION_ENGINE` 기본값을 `fake`에서 `rule`로 바꾸는 제안안을 반영했다(T3 머지 뒤 변경). Fake 엔진으로 만든 기존 `app.db`는 리셋해야 값이 바뀐다. |
+| T2 저장소 (결정됨) | 시드의 일별 섭취와 경고는 적재할 때 설정된 엔진으로 계산한다. 금식 발주의 비어 있는 기록 상태는 `not_recorded`로 바꿔 넣는다. 엔진을 바꾼 뒤에는 앱을 끄고 `uv run python -m scripts.seed`로 리셋해야 파생 테이블이 바꾼 엔진의 값이 된다([저장소 참조 문서](specs/storage-seed.md) '시연 전 준비'). |
 | T3 사진 처리 (스펙 확정) | 사진 분석 완료·판단 불가·실패·전량 기록 뒤 그날 일별 섭취를 저장하고 새 판정을 넣는다. 수준이 바뀌면 `alert.changed`를 발행하고, 오르면 T4 훅으로 추천 카드를 만든다. |
 | T4 환자·추천 API (머지됨) | 일별 이력은 `services.patients.daily_rows`가 저장 행 또는 엔진 계산값으로 만든다. 판정에 근거 기간이 없으면 API의 `period_start`·`period_end`는 `null`이다. |
 

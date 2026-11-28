@@ -132,7 +132,7 @@ var/                       (git 제외) app.db · checkpoints.db · photos/ · a
   - `evaluated_at = "<d>T23:59:59"` (`SEED_ALERT_TIME`)
 - 행의 열 구성(`daily_intake_columns`, `alert_columns`)은 `codec.py`의 함수를 쓴다. 사진 파이프라인의 끼니 기록 반영(`apply_meal_outcome`)도 같은 함수로 `daily_intakes`·`alerts`를 쓰므로 시드와 앱이 만든 행의 형식이 같다. 앱이 만든 판정은 `alert_<patient_id>_<d>_<6자리>` ID를 쓰며 시드 판정 ID와 겹치지 않는다.
 - 시드는 D0에 일별 섭취·경고를 만들지 않는다(시연 중 끼니 기록이 끝나면 앱이 만든다). D0에 있는 것은 배식 계획과 발주(`not_recorded`·`npo`)뿐이다.
-- 엔진은 `NUTRITION_ENGINE` 설정으로 고른다. 엔진을 바꾸면 리셋만 다시 하면 된다.
+- 엔진은 `NUTRITION_ENGINE` 설정으로 고른다. 기본값은 규칙 기반 엔진 `rule`이다(팀 제안안). 엔진을 바꾸면 리셋만 다시 하면 된다.
 
 ### 앱 잠금
 
@@ -201,20 +201,24 @@ uv run python -m scripts.seed [--demo-date YYYY-MM-DD]
 
 ### 시연 전 준비
 
-시드의 `daily_intakes`·`alerts`는 적재할 때 설정된 `NUTRITION_ENGINE`으로 계산한다. Fake 엔진은 목표를 1,500 kcal(`kdri`), 경고를 `none`으로 고정한다. 그래서 Fake 엔진으로 시드하면 대표 시연 환자 NS03의 시작 상태가 "주의"가 되지 않는다. 시드 값은 다음과 같다.
+시드의 `daily_intakes`·`alerts`는 적재할 때 설정된 `NUTRITION_ENGINE`(기본값 `rule`)으로 계산한다. Fake 엔진은 목표를 1,500 kcal(`kdri`), 경고를 `none`으로 고정한다. 그래서 Fake 엔진으로 시드하면 대표 시연 환자 NS03의 시작 상태가 "주의"가 되지 않는다. 시드 값은 다음과 같다.
 
 - 목표 1,700 kcal(`team_set`)
 - D0 아침 배식 698 kcal
 - 일별 에너지 환산율 D-5 53.6%, D-4 35.2%, D-3 21.4%, D-2 17.0%, D-1 21.5%. 50% 이하가 4일 연속이다(D-1 판정 주의). 시연일 아침 6칸을 모두 30%로 기록하면 37.0%로 5일째가 되어 경고로 바뀐다.
 
-실제 영양 엔진이 등록되면 시연 전에 다음 순서로 준비한다.
+시연 전에 다음 순서로 준비한다. 기본값을 `rule`로 바꾼 뒤 처음 실행할 때도 같다.
 
-1. `backend/.env`의 `NUTRITION_ENGINE`을 실제 엔진 이름으로 바꾼다.
-2. 앱을 끈다.
-3. `uv run python -m scripts.seed`로 리셋한다.
+1. 앱을 끈다.
+2. 셸 환경 변수와 `backend/.env` 두 곳에서 `NUTRITION_ENGINE`을 확인한다. `Settings`는 둘 다 읽고 환경 변수가 우선한다. 예전에 넣어 둔 `NUTRITION_ENGINE=fake`가 남아 있으면 지우거나 `rule`로 바꾼다. 리셋과 앱 시작이 같은 설정을 읽어야 시드 파생 행과 실행 중 판정이 같은 엔진이 된다.
+3. `backend/`에서 `uv run python -m scripts.seed`로 리셋한다. `NUTRITION_ENGINE`이 어디에도 없으면 `rule`이다.
 4. 앱을 시작한다.
 
-기존 `app.db`가 있으면 앱 시작만으로는 파생 테이블을 다시 계산하지 않는다. 그래서 3단계 리셋이 필요하다.
+기존 `app.db`가 있으면 앱 시작만으로는 파생 테이블을 다시 계산하지 않고, 어느 엔진으로 만든 행인지도 기록돼 있지 않다. 그래서 3단계 리셋이 필요하다.
+
+리셋은 `app.db`를 시드 상태로 바꾸고 올린 사진(`var/photos/`)과 대화 DB(`checkpoints.db`)도 지운다. 남겨야 할 시연 기록이나 사진이 있으면 리셋 전에 `var/`를 따로 복사해 둔다.
+
+Fake 엔진으로 시연하거나 개발하려면 앱을 끄고, 환경 변수나 `backend/.env`에 `NUTRITION_ENGINE=fake`를 넣은 뒤 3·4단계를 실행한다. 환경 변수가 우선하므로 셸에 다른 값이 없는지 확인한다.
 
 ## 제약사항
 
@@ -223,5 +227,5 @@ uv run python -m scripts.seed [--demo-date YYYY-MM-DD]
 - 이 문서의 조회 함수는 시드 대상이다. 사진 상태 전이·업로드 기록·D0 일별 섭취와 판정 쓰기는 `storage/pipeline.py`가 맡고(`docs/specs/photo-pipeline.md`), 추천·처방 쓰기는 `storage/recommendations.py`가 맡는다(`docs/specs/patient-recommendation-api.md`). 대화 스레드 쓰기는 이 저장소 층에 없다.
 - 배식 계획과 발주는 시드로만 넣는다. 키 변경은 트리거로 막는다.
 - `checkpoints.db`는 리셋 때 지우기만 한다. 만드는 일은 대화 체크포인터가 맡는다.
-- 파생 테이블 값은 설정된 엔진의 결과다. Fake 엔진에서는 목표 1,500 kcal, 경고 `none`이다.
+- 파생 테이블 값은 설정된 엔진의 결과다. 기본 엔진은 `rule`이다. Fake 엔진(`NUTRITION_ENGINE=fake`)에서는 목표 1,500 kcal, 경고 `none`이다.
 - 테스트는 `VAR_DIR`를 `tmp_path`로 덮어쓰며, 저장소 경로에 파일을 만들지 않는다.
