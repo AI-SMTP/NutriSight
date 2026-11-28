@@ -338,8 +338,8 @@ erDiagram
 | 값 | 뜻 |
 | --- | --- |
 | `not_recorded` | 발주됐지만 식후 사진이 없음 (미기록) |
-| `pending` | 식후 사진이 올라와 분석을 기다리거나 분석 중 |
-| `recorded` | 칸별 섭취가 기록됨 (일부 칸이 판단 불가여도 기록됨) |
+| `pending` | 식후 사진이 올라와 분석을 기다리거나 섭취 추정 중 |
+| `recorded` | 칸별 섭취가 기록됨 (일부 칸이 판단 불가여도 기록됨). 처방 추천 단계를 기다리는 중에도 기록됨 |
 | `not_determinable` | 사진 전체를 판단할 수 없음 |
 | `failed` | 분석 실패. 재시도 필요 |
 
@@ -384,7 +384,7 @@ erDiagram
 | `uploader_role` | TEXT | `dietitian` / `caregiver` (권한이 아니라 기록용) |
 | `file_path` | TEXT | `var/photos/<photo_id>.jpg` |
 | `status` | TEXT | `uploaded` / `waiting_baseline` / `queued` / `analyzing` / `done` / `not_determinable` / `failed` |
-| `stage` | TEXT, NULL | 식후 사진의 처리 단계: `intake`(섭취 추정) / `nutrition`(영양 계산) / `alert`(경고 평가) / `recommendation`(처방 추천). 마지막으로 진행한 단계 |
+| `stage` | TEXT, NULL | 식후 사진의 처리 단계: `intake`(섭취 추정) / `nutrition`(영양 계산) / `alert`(경고 평가) / `recommendation`(처방 추천). 마지막으로 진행한 단계. `analyzing`에서 쓰는 단계는 `intake`·`recommendation`이고, `nutrition`·`alert`는 실패 단계와 완료 사진의 마지막 단계 표시에 쓴다(제안) |
 | `outcome` | TEXT, NULL | 처리 결과: `no_change`(경고 변화 없음) / `alert_changed`(경고 수준 바뀜) / `warning_raised`(경고 발생 · 추천 생성) |
 | `error` | TEXT | 실패 사유. 단계 이름을 앞에 붙인다. 예: `intake: VLM timeout` |
 | `uploaded_at` · `updated_at` | DATETIME | |
