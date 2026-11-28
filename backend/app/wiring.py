@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from app.config import ConfigError, Settings, storage_paths
-from app.intake.fake import FakeEstimator
+from app.intake.fake import FakeEstimator, FakeScenario
 from app.intake.types import IntakeEstimator
 from app.nutrition.fake import FakeNutritionEngine
 from app.nutrition.types import NutritionEngine
@@ -50,8 +50,25 @@ from app.services.fake_patient_data import FakePatientData
 from app.services.ports import PatientDataPort
 from app.services.runtime import AppRuntime
 
+
+def _build_fake_estimator(settings: Settings) -> IntakeEstimator:
+    """`FAKE_INTAKE_SCENARIOS`·`FAKE_INTAKE_DELAY_S`로 Fake 추정기를 만든다.
+
+    모르는 시나리오 값이면 `FakeEstimator`의 `ValueError`를 `ConfigError`로 바꿔 던진다.
+    """
+    try:
+        return FakeEstimator(
+            scenarios=settings.fake_intake_scenarios, delay_s=settings.fake_intake_delay_s
+        )
+    except ValueError as err:
+        allowed = ", ".join(scenario.value for scenario in FakeScenario)
+        raise ConfigError(
+            f"FAKE_INTAKE_SCENARIOS에 모르는 시나리오 값이 있다: {err} (허용 값: {allowed})"
+        ) from err
+
+
 INTAKE_ESTIMATORS: dict[str, Callable[[Settings], IntakeEstimator]] = {
-    "fake": lambda settings: FakeEstimator(delay_s=settings.fake_intake_delay_s),
+    "fake": _build_fake_estimator,
 }
 NUTRITION_ENGINES: dict[str, Callable[[Settings], NutritionEngine]] = {
     "fake": lambda settings: FakeNutritionEngine(),
