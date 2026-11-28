@@ -18,8 +18,8 @@
 2. 아래 해당 등록부에 이름으로 추가한다. 예: `"vlm": _build_vlm_estimator`
 3. 환경 변수(또는 `backend/.env`)로 고른다. 예: `INTAKE_ADAPTER=vlm`
 
-기본 Fake는 외부 의존성이 없어 모듈 상단에서 import한다. 기본 환자 데이터 포트 `sqlite`도
-같은 규칙으로 함수 안에서 import한다.
+외부 SDK·파일 읽기가 없는 순수 모듈(Fake 구현, 규칙 기반 판단 알고리즘 `rule`)은 1번의 예외로
+모듈 상단에서 import한다. 기본 환자 데이터 포트 `sqlite`는 1번 규칙대로 함수 안에서 import한다.
 
 | 등록부 | 설정(환경 변수) | `app.state` 속성 |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ from dotenv import dotenv_values
 from app.config import BACKEND_ENV_FILE, ConfigError, Settings, storage_paths
 from app.intake.fake import FakeEstimator, FakeScenario
 from app.intake.types import IntakeEstimator
+from app.nutrition.engine import RuleBasedNutritionEngine
 from app.nutrition.fake import FakeNutritionEngine
 from app.nutrition.types import NutritionEngine
 from app.recommender.fake_generator import FakeRecommendationGenerator
@@ -188,6 +189,7 @@ INTAKE_ESTIMATORS: dict[str, Callable[[Settings], IntakeEstimator]] = {
 }
 NUTRITION_ENGINES: dict[str, Callable[[Settings], NutritionEngine]] = {
     "fake": lambda settings: FakeNutritionEngine(),
+    "rule": lambda settings: RuleBasedNutritionEngine(),
 }
 GUIDELINE_SEARCHES: dict[str, Callable[[Settings], GuidelineSearch]] = {
     "fake": lambda settings: FakeGuidelineSearch(),

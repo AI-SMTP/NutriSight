@@ -19,6 +19,7 @@ import pytest
 
 from app import wiring
 from app.config import DEFAULT_SEED_PATH, ConfigError, Settings
+from app.nutrition.engine import RuleBasedNutritionEngine
 from app.nutrition.fake import FakeNutritionEngine
 from app.nutrition.types import (
     AlertLevel,
@@ -463,6 +464,12 @@ class _LowTargetEngine(FakeNutritionEngine):
 
 def test_build_engine_default_is_fake() -> None:
     assert isinstance(build_engine(Settings(_env_file=None)), FakeNutritionEngine)
+
+
+def test_build_engine_rule_is_rule_based() -> None:
+    engine = build_engine(Settings(nutrition_engine="rule", _env_file=None))
+
+    assert isinstance(engine, RuleBasedNutritionEngine)
 
 
 def test_build_engine_unknown_name_raises_config_error() -> None:
