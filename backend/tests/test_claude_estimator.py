@@ -171,6 +171,95 @@ async def test_invalid_response(estimator, create, request_data, payload, proble
     assert captured.value.model_id == "mock-sonnet"
 
 
+_ISSUE_ENUM = ["blur", "occluded", "angle", "lighting", "tray_mismatch"]
+_FRACTION_ENUM = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+# 실험 보고서의 스키마 B 조건. 이 스키마가 바뀌면 실험 결과와 조건이 달라진다.
+EXPECTED_RESPONSE_SCHEMA = {
+    "$defs": {
+        "_SlotResponse": {
+            "additionalProperties": False,
+            "properties": {
+                "slot_id": {"title": "Slot Id", "type": "string"},
+                "intake_fraction_est": {
+                    "anyOf": [{"enum": _FRACTION_ENUM, "type": "number"}, {"type": "null"}],
+                    "title": "Intake Fraction Est",
+                },
+                "status": {
+                    "enum": ["estimated", "not_determinable"],
+                    "title": "Status",
+                    "type": "string",
+                },
+                "quality_issues": {
+                    "items": {"enum": _ISSUE_ENUM, "type": "string"},
+                    "title": "Quality Issues",
+                    "type": "array",
+                },
+                "note": {"title": "Note", "type": "string"},
+            },
+            "required": ["slot_id", "intake_fraction_est", "status", "quality_issues", "note"],
+            "title": "_SlotResponse",
+            "type": "object",
+        }
+    },
+    "additionalProperties": False,
+    "properties": {
+        "image_status": {
+            "enum": ["estimated", "not_determinable"],
+            "title": "Image Status",
+            "type": "string",
+        },
+        "image_issues": {
+            "items": {"enum": _ISSUE_ENUM, "type": "string"},
+            "title": "Image Issues",
+            "type": "array",
+        },
+        "slots": {"items": {"$ref": "#/$defs/_SlotResponse"}, "title": "Slots", "type": "array"},
+    },
+    "required": ["image_status", "image_issues", "slots"],
+    "title": "_ImageResponse",
+    "type": "object",
+}
+
+
+@pytest.mark.asyncio
+async def test_output_schema_matches_schema_b(estimator, create, request_data, payload):
+    create.return_value = reply(json.dumps(payload))
+    await estimator.estimate(request_data)
+    sent = create.await_args.kwargs["output_config"]["format"]["schema"]
+    assert sent == EXPECTED_RESPONSE_SCHEMA
+    assert json.dumps(sent, sort_keys=True) == json.dumps(EXPECTED_RESPONSE_SCHEMA, sort_keys=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw_fraction", "expected"),
+    [("0", 0.0), ("1", 1.0), ("0.0", 0.0), ("1.0", 1.0), ("0.30", 0.3)],
+)
+async def test_fraction_accepts_json_numbers_on_tenths(
+    estimator, create, request_data, payload, raw_fraction, expected
+):
+    raw = json.dumps(payload).replace('"intake_fraction_est": 0.4', '"intake_fraction_est": X')
+    raw = raw.replace("X", raw_fraction)
+    create.return_value = reply(raw)
+    result = await estimator.estimate(request_data)
+    for slot in result.slots:
+        assert isinstance(slot.intake_fraction_est, float)
+        assert slot.intake_fraction_est == pytest.approx(expected)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw_fraction", ["1.1", "-0.1", "0.05", '"0.3"', "true"])
+async def test_fraction_rejects_values_off_the_tenths_grid(
+    estimator, create, request_data, payload, raw_fraction
+):
+    raw = json.dumps(payload).replace('"intake_fraction_est": 0.4', '"intake_fraction_est": X', 1)
+    raw = raw.replace("X", raw_fraction)
+    create.return_value = reply(raw)
+    with pytest.raises(ClaudeResponseError):
+        await estimator.estimate(request_data)
+
+
 @pytest.mark.asyncio
 async def test_unusable_images(estimator, create, request_data, payload):
     payload.update(image_status="not_determinable", image_issues=["blur"])

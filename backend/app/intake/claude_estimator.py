@@ -5,11 +5,18 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
 from anthropic import APIError, APIStatusError, AsyncAnthropic
-from anthropic.types import Message
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from anthropic.types import ImageBlockParam, Message, MessageParam
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 
 from .image_preprocessing import PreparedImage, prepare_jpeg
 from .types import (
@@ -21,30 +28,28 @@ from .types import (
     SlotStatus,
 )
 
+# 섭취 비율 허용 값(0~1, 0.1 단위). 구조화 출력 스키마의 enum과 응답 검증이 함께 쓴다.
+_FRACTION_VALUES: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
+
+# float는 `Literal` 인자가 될 수 없으므로 스키마는 enum으로 직접 지정하고 값은 validator로 검사한다.
+_Fraction = Annotated[float, WithJsonSchema({"enum": list(_FRACTION_VALUES), "type": "number"})]
+
 
 class _SlotResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     slot_id: str
-    intake_fraction_est: (
-        Literal[
-            0.0,
-            0.1,
-            0.2,
-            0.3,
-            0.4,
-            0.5,
-            0.6,
-            0.7,
-            0.8,
-            0.9,
-            1.0,
-        ]
-        | None
-    )
+    intake_fraction_est: _Fraction | None
     status: Literal["estimated", "not_determinable"]
     quality_issues: list[Literal["blur", "occluded", "angle", "lighting", "tray_mismatch"]]
     note: str
+
+    @field_validator("intake_fraction_est")
+    @classmethod
+    def check_fraction(cls, value: float | None) -> float | None:
+        if value is not None and value not in _FRACTION_VALUES:
+            raise ValueError("intake fraction must be a tenth between 0.0 and 1.0")
+        return value
 
     @model_validator(mode="after")
     def check_estimate(self) -> "_SlotResponse":
@@ -211,7 +216,19 @@ class ClaudeIntakeEstimator:
             for slot in request.slots
         ]
 
-        response = None
+        messages: list[MessageParam] = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Served reference photo"},
+                    _image_block(baseline.jpeg),
+                    {"type": "text", "text": "Leftover photo"},
+                    _image_block(post.jpeg),
+                    {"type": "text", "text": json.dumps(slots, ensure_ascii=False)},
+                ],
+            }
+        ]
+        response: Message | None = None
         try:
             response = await self._client.messages.create(
                 model=self._model,
@@ -220,18 +237,7 @@ class ClaudeIntakeEstimator:
                 output_config={
                     "format": {"type": "json_schema", "schema": _ImageResponse.model_json_schema()},
                 },
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": "Served reference photo"},
-                            _image_block(baseline.jpeg),
-                            {"type": "text", "text": "Leftover photo"},
-                            _image_block(post.jpeg),
-                            {"type": "text", "text": json.dumps(slots, ensure_ascii=False)},
-                        ],
-                    }
-                ],
+                messages=messages,
             )
         except APIError as error:
             raise ClaudeAPIError(
@@ -246,6 +252,9 @@ class ClaudeIntakeEstimator:
             if self._on_exchange is not None:
                 self._on_exchange(baseline, post, response, latency_ms)
 
+        # APIError는 위에서 ClaudeAPIError로 바뀌고 그 밖의 예외는 그대로 전파되므로
+        # 여기서는 응답이 있다.
+        assert response is not None
         raw = "".join(block.text for block in response.content if block.type == "text")
         try:
             if response.stop_reason != "end_turn":
@@ -292,7 +301,7 @@ class ClaudeIntakeEstimator:
         )
 
 
-def _image_block(data: bytes) -> dict:
+def _image_block(data: bytes) -> ImageBlockParam:
     return {
         "type": "image",
         "source": {
