@@ -4,12 +4,14 @@
 사진을 올려 경고 판정, `alert.changed` 이벤트, 추천 카드 생성을 확인한다. 세션 픽스처
 `seeded_db`는 Fake 엔진으로 적재한 DB라서 쓰지 않는다.
 
-NS03 시연: 시연일 아침 30% 기록으로 주의에서 경고(에너지·단백질)로 바뀐다. 시드 파일이나 시연
-표(`docs/nutrition-algorithm.md`)가 바뀌면 이 테스트를 함께 고친다.
+NS03 시연: 시연일 아침 30% 기록으로 주의에서 경고(에너지·단백질)로 바뀐다.
+NS05 시연: 시연일 점심을 끼니 에너지 약 55%로 기록해 정상에서 주의(에너지)로 바뀐다.
+시드 파일이나 시연 표(`docs/nutrition-algorithm.md`)가 바뀌면 이 테스트를 함께 고친다.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -43,6 +45,11 @@ ENGINE_NAME = "rule"
 FIXED_ESTIMATOR = "fixed-fraction"
 D_MINUS_1 = DEMO - timedelta(days=1)
 
+# 섭취 결과 검증(`app/intake/validation.py`)은 0.1 단위 비율만 받아서 모든 칸 0.55는 사진 실패로
+# 끝난다. 0.5와 0.6을 섞어 끼니 에너지를 약 55%(424.3 / 773 kcal)로 맞춘다.
+NS05_LUNCH_FRACTION = 0.6
+NS05_LUNCH_OVERRIDES = {"slot_1": 0.5, "slot_5": 0.5}
+
 
 @pytest.fixture(scope="module")
 def rule_seeded_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -61,19 +68,23 @@ def demo_db(monkeypatch: pytest.MonkeyPatch, isolated_var_dir: Path, rule_seeded
 
 
 class FixedFractionEstimator:
-    """모든 칸에 같은 섭취 비율을 내는 성공 추정기.
+    """칸마다 정해진 섭취 비율을 내는 성공 추정기. `overrides`에 없는 칸은 `fraction`이다.
 
     결과의 `estimate_basis`(`vlm:fake`)와 맞도록 `name`은 `fake`다.
     """
 
     name = "fake"
 
-    def __init__(self, fraction: float) -> None:
+    def __init__(self, fraction: float, overrides: Mapping[str, float] | None = None) -> None:
         self.fraction = fraction
+        self.overrides = dict(overrides or {})
 
     async def estimate(self, request: EstimationRequest) -> EstimationResult:
         result = success(request)
-        slots = tuple(replace(slot, intake_fraction_est=self.fraction) for slot in result.slots)
+        slots = tuple(
+            replace(slot, intake_fraction_est=self.overrides.get(slot.slot_id, self.fraction))
+            for slot in result.slots
+        )
         return replace(result, slots=slots)
 
 
@@ -161,3 +172,31 @@ async def test_ns03_breakfast_30pct_raises_warning_and_creates_card(
             (Nutrient.PROTEIN, 5),
         ]
         assert [e.avg_pct for e in alert.basis_values] == pytest.approx([33.1, 37.8], abs=0.05)
+
+
+async def test_ns05_lunch_about_55pct_raises_caution_and_creates_card(
+    demo_db: Path, register: Any
+) -> None:
+    """NS05: 점심 끼니 에너지 약 55% → 정상에서 주의(에너지)로 오르고 추천 카드가 생긴다."""
+    _assert_before_demo(demo_db, "NS05", AlertLevel.NONE)
+    estimator = FixedFractionEstimator(NS05_LUNCH_FRACTION, NS05_LUNCH_OVERRIDES)
+
+    async with running_app(_demo_settings(register, estimator)) as api:
+        photo_id = await _upload_meal(api, "NS05", "lunch")
+
+        alert = _assert_rise(
+            api,
+            demo_db,
+            "NS05",
+            photo_id,
+            previous=AlertLevel.NONE,
+            level=AlertLevel.CAUTION,
+            nutrients=(Nutrient.ENERGY,),
+        )
+        # 분석이 실패해도 창 이동만으로 평균 74.36%가 되어 같은 주의·이벤트·카드가 생긴다.
+        # 정상 기록은 사진 상태와 아래 기록·평균 단언이 구분하므로 허용 오차를 넓히지 않는다.
+        record = order_record(demo_db, f"NS05_{DEMO_TEXT}_lunch")
+        assert record["record_status"] == "recorded"
+        assert record["energy_kcal_est"] == pytest.approx(424.3, abs=0.05)
+        [energy] = [e for e in alert.basis_values if e.nutrient is Nutrient.ENERGY]
+        assert energy.avg_pct == pytest.approx(74.1, abs=0.1)
