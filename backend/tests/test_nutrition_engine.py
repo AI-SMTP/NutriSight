@@ -1,6 +1,9 @@
 """`RuleBasedNutritionEngine`의 계약 하위 클래스와 업무 규칙 테스트.
 
-계약 하위 클래스는 네 메서드가 모두 갖춰진 뒤 추가한다. 지금은 업무 규칙 테스트만 둔다.
+`TestRuleBasedNutritionContract`는 공통 계약(`tests.contracts.nutrition`)을 이 엔진에 적용하고,
+나머지 테스트는 `docs/nutrition-algorithm.md` 6절과 스펙 3.7의 업무 규칙 중
+`kdri_target`·`meal_nutrients`·`daily_target`·`daily_intake`를 고정한다.
+`evaluate_alert` 업무 규칙 테스트는 `test_nutrition_engine_alert.py`에 있다.
 """
 
 from __future__ import annotations
@@ -27,10 +30,22 @@ from app.nutrition.types import (
     WeightRecord,
 )
 from tests.contracts.nutrition import (
+    NutritionEngineContract,
     build_incomplete_slot_intakes,
     build_meal_record,
     build_plan_slots,
 )
+
+# ---- contract ----
+
+
+class TestRuleBasedNutritionContract(NutritionEngineContract):
+    @pytest.fixture
+    def engine(self) -> RuleBasedNutritionEngine:
+        return RuleBasedNutritionEngine()
+
+
+# ---- kdri_target ----
 
 
 @pytest.mark.parametrize(

@@ -6,16 +6,22 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 
 from app.intake.types import SlotStatus
 from app.nutrition.kdri import kdri_target
 from app.nutrition.types import (
+    AlertLevel,
+    AlertResult,
+    AlertRules,
     DailyIntake,
     DailyTarget,
     MealNutrients,
     MealRecord,
+    Nutrient,
+    NutrientEvidence,
     OrderStatus,
     PatientProfile,
     RecordStatus,
@@ -41,6 +47,15 @@ _NPO_STATUSES = frozenset({OrderStatus.NPO, OrderStatus.CANCELLED})
 _UNRECORDED_STATUSES = frozenset(
     {RecordStatus.NOT_RECORDED, RecordStatus.NOT_DETERMINABLE, RecordStatus.FAILED}
 )
+
+# 경고 근거·해당 영양소를 담는 순서와 영양소별 하루 % 읽기 (스펙 3.5)
+_NUTRIENT_PCT: tuple[tuple[Nutrient, Callable[[DailyIntake], float | None]], ...] = (
+    (Nutrient.ENERGY, lambda row: row.energy_pct),
+    (Nutrient.PROTEIN, lambda row: row.protein_pct),
+)
+
+# 창 크기·연속 일수의 최솟값
+_MIN_RULE_DAYS = 1
 
 
 class RuleBasedNutritionEngine:
@@ -152,6 +167,106 @@ class RuleBasedNutritionEngine:
             npo_meals=npo_meals,
             target=target,
         )
+
+    def evaluate_alert(
+        self,
+        history: tuple[DailyIntake, ...],
+        rules: AlertRules,
+        on: date,
+    ) -> AlertResult:
+        """`on`까지 `caution_window_days`일 창의 평균·최장 연속으로 섭취 부족 경고를 판정한다.
+
+        창 크기·연속 일수가 1 미만이거나 같은 날짜 행이 둘 이상이면(창 안팎 무관) `ValueError`.
+        경고(연속) → 주의(평균 미만) → 없음 순으로 고르고, 근거는 수준과 무관하게
+        에너지·단백질 순서로 담는다. 계산 가능한 %가 없으면 기간은 None이다.
+        """
+        _check_alert_rules(rules)
+        _check_unique_dates(history)
+
+        window_start = on - timedelta(days=rules.caution_window_days - 1)
+        rows_by_date = {row.on: row for row in history if window_start <= row.on <= on}
+        window_days = tuple(
+            window_start + timedelta(days=offset) for offset in range(rules.caution_window_days)
+        )
+        evidence = tuple(
+            _nutrient_evidence(nutrient, read_pct, window_days, rows_by_date, rules)
+            for nutrient, read_pct in _NUTRIENT_PCT
+        )
+
+        level, nutrients = _alert_level(evidence, rules)
+        has_values = any(item.avg_pct is not None for item in evidence)
+        return AlertResult(
+            level=level,
+            nutrients=nutrients,
+            period_start=window_start if has_values else None,
+            period_end=on if has_values else None,
+            evidence=evidence,
+            unrecorded_meals=sum(row.unrecorded_meals for row in rows_by_date.values()),
+        )
+
+
+def _check_alert_rules(rules: AlertRules) -> None:
+    """창 크기·연속 일수가 1 미만이면 `ValueError`."""
+    for name, days in (
+        ("caution_window_days", rules.caution_window_days),
+        ("warning_consecutive_days", rules.warning_consecutive_days),
+    ):
+        if days < _MIN_RULE_DAYS:
+            raise ValueError(f"{name}는 {_MIN_RULE_DAYS} 이상이어야 한다: {days}")
+
+
+def _check_unique_dates(history: tuple[DailyIntake, ...]) -> None:
+    """이력 전체에 같은 날짜 행이 둘 이상이면 `ValueError`."""
+    duplicates = sorted(
+        day for day, count in Counter(row.on for row in history).items() if count > 1
+    )
+    if duplicates:
+        days = ", ".join(day.isoformat() for day in duplicates)
+        raise ValueError(f"같은 날짜 행이 둘 이상이다: {days}")
+
+
+def _nutrient_evidence(
+    nutrient: Nutrient,
+    read_pct: Callable[[DailyIntake], float | None],
+    window_days: tuple[date, ...],
+    rows_by_date: dict[date, DailyIntake],
+    rules: AlertRules,
+) -> NutrientEvidence:
+    """창의 날짜를 오래된 날부터 보며 평균 %와 `warning_pct` 이하 최장 연속 일수를 낸다.
+
+    행이 없거나 %가 None인 날은 평균에서 빼고 연속을 끊는다.
+    """
+    values: list[float] = []
+    streak = 0
+    longest = 0
+    for day in window_days:
+        row = rows_by_date.get(day)
+        pct = None if row is None else read_pct(row)
+        if pct is not None:
+            values.append(pct)
+        streak = streak + 1 if pct is not None and pct <= rules.warning_pct else 0
+        longest = max(longest, streak)
+    avg_pct = sum(values) / len(values) if values else None
+    return NutrientEvidence(nutrient=nutrient, avg_pct=avg_pct, low_days_streak=longest)
+
+
+def _alert_level(
+    evidence: tuple[NutrientEvidence, ...], rules: AlertRules
+) -> tuple[AlertLevel, tuple[Nutrient, ...]]:
+    """경고(연속 일수 이상) → 주의(평균 미만) → 없음 순으로 수준과 해당 영양소를 고른다."""
+    warning = tuple(
+        item.nutrient for item in evidence if item.low_days_streak >= rules.warning_consecutive_days
+    )
+    if warning:
+        return AlertLevel.WARNING, warning
+    caution = tuple(
+        item.nutrient
+        for item in evidence
+        if item.avg_pct is not None and item.avg_pct < rules.caution_avg_pct
+    )
+    if caution:
+        return AlertLevel.CAUTION, caution
+    return AlertLevel.NONE, ()
 
 
 def _latest_on_or_before[T](
