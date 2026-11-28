@@ -5,12 +5,22 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from app.intake.types import SlotStatus
 from app.nutrition.engine import RuleBasedNutritionEngine
 from app.nutrition.kdri import KDRI_2025, kdri_target
-from app.nutrition.types import Sex, SlotIntake, SlotNutrition, TargetSource
+from app.nutrition.types import (
+    PatientProfile,
+    Sex,
+    SlotIntake,
+    SlotNutrition,
+    TargetRecord,
+    TargetSource,
+    WeightRecord,
+)
 from tests.contracts.nutrition import build_incomplete_slot_intakes, build_plan_slots
 
 
@@ -209,3 +219,231 @@ def test_meal_nutrients_without_slots_is_zero_and_complete(
     assert result.energy_kcal_est == pytest.approx(0.0)
     assert result.protein_g_est == pytest.approx(0.0)
     assert result.incomplete is False
+
+
+# ---- daily_target ----
+
+ON = date(2026, 11, 20)
+FEMALE_58 = PatientProfile(sex=Sex.FEMALE, birth_year=1968)
+MALE_80 = PatientProfile(sex=Sex.MALE, birth_year=1946)
+
+
+def _team_target(effective_from: date, energy_kcal: float, protein_g: float) -> TargetRecord:
+    return TargetRecord(
+        effective_from=effective_from,
+        energy_kcal=energy_kcal,
+        protein_g=protein_g,
+        source=TargetSource.TEAM_SET,
+    )
+
+
+def test_daily_target_uses_latest_applied_team_target(engine: RuleBasedNutritionEngine) -> None:
+    """가이드 6절 행 4: 적용된 팀 목표·미래 목표·체중이 모두 있으면 당일 기준 최신 팀 목표."""
+    targets = (
+        _team_target(date(2026, 11, 1), 1400.0, 45.0),
+        _team_target(date(2026, 11, 10), 1600.0, 55.0),
+        _team_target(date(2026, 11, 25), 1800.0, 70.0),
+    )
+    weights = (WeightRecord(measured_on=date(2026, 11, 5), weight_kg=50.0),)
+
+    result = engine.daily_target(FEMALE_58, targets, weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1600.0)
+    assert result.protein_g == pytest.approx(55.0)
+    assert result.source is TargetSource.TEAM_SET
+
+
+@pytest.mark.parametrize("source", [TargetSource.ESPEN_WEIGHT, TargetSource.KDRI])
+def test_daily_target_preserves_source_of_selected_target(
+    engine: RuleBasedNutritionEngine, source: TargetSource
+) -> None:
+    """스펙 3.3 행 1: 선택된 목표 기록의 `source`가 `team_set`이 아니어도 그대로 돌려준다."""
+    targets = (
+        TargetRecord(
+            effective_from=date(2026, 11, 1), energy_kcal=1550.0, protein_g=52.0, source=source
+        ),
+    )
+    weights = (WeightRecord(measured_on=date(2026, 11, 5), weight_kg=50.0),)
+
+    result = engine.daily_target(FEMALE_58, targets, weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1550.0)
+    assert result.protein_g == pytest.approx(52.0)
+    assert result.source is source
+
+
+def test_daily_target_uses_espen_weight_without_team_target(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """가이드 6절 행 5: 팀 목표 없이 과거 50 kg과 미래 체중 → 1,500 kcal / 50 g."""
+    weights = (
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=50.0),
+        WeightRecord(measured_on=date(2026, 11, 25), weight_kg=60.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, (), weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1500.0)
+    assert result.protein_g == pytest.approx(50.0)
+    assert result.source is TargetSource.ESPEN_WEIGHT
+
+
+@pytest.mark.parametrize(
+    ("profile", "energy_kcal", "protein_g"),
+    [(FEMALE_58, 1700.0, 50.0), (MALE_80, 1900.0, 60.0)],
+    ids=["female_58", "male_80"],
+)
+def test_daily_target_falls_back_to_kdri_without_history(
+    engine: RuleBasedNutritionEngine, profile: PatientProfile, energy_kcal: float, protein_g: float
+) -> None:
+    """가이드 6절 행 6: 목표·체중이 없으면 `on.year - birth_year` 나이의 섭취기준."""
+    result = engine.daily_target(profile, (), (), ON)
+
+    assert result.energy_kcal == pytest.approx(energy_kcal)
+    assert result.protein_g == pytest.approx(protein_g)
+    assert result.source is TargetSource.KDRI
+
+
+def test_daily_target_ignores_future_records(engine: RuleBasedNutritionEngine) -> None:
+    """미래 목표·미래 체중만 있으면 무시하고 섭취기준을 쓴다."""
+    targets = (_team_target(date(2026, 11, 21), 1800.0, 70.0),)
+    weights = (WeightRecord(measured_on=date(2026, 12, 1), weight_kg=60.0),)
+
+    result = engine.daily_target(FEMALE_58, targets, weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1700.0)
+    assert result.protein_g == pytest.approx(50.0)
+    assert result.source is TargetSource.KDRI
+
+
+def test_daily_target_applies_target_effective_on_same_day(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """`effective_from == on`인 목표는 그날부터 적용된다."""
+    targets = (
+        _team_target(date(2026, 11, 1), 1400.0, 45.0),
+        _team_target(ON, 1600.0, 55.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, targets, (), ON)
+
+    assert result.energy_kcal == pytest.approx(1600.0)
+    assert result.source is TargetSource.TEAM_SET
+
+
+def test_daily_target_applies_weight_measured_on_same_day(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """`measured_on == on`인 체중은 그날부터 적용된다."""
+    weights = (
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=50.0),
+        WeightRecord(measured_on=ON, weight_kg=40.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, (), weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1200.0)
+    assert result.protein_g == pytest.approx(40.0)
+    assert result.source is TargetSource.ESPEN_WEIGHT
+
+
+def test_daily_target_shuffled_history_matches_sorted_history(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """스펙 3.7: 날짜가 서로 다른 이력은 섞은 순서로 넣어도 정렬한 입력과 같은 결과."""
+    sorted_targets = (
+        _team_target(date(2026, 11, 1), 1400.0, 45.0),
+        _team_target(date(2026, 11, 10), 1600.0, 55.0),
+        _team_target(date(2026, 11, 15), 1650.0, 58.0),
+        _team_target(date(2026, 11, 25), 1800.0, 70.0),
+    )
+    shuffled_targets = tuple(sorted_targets[i] for i in (2, 3, 0, 1))
+    sorted_weights = (
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=50.0),
+        WeightRecord(measured_on=date(2026, 11, 12), weight_kg=48.0),
+        WeightRecord(measured_on=date(2026, 11, 25), weight_kg=60.0),
+    )
+    shuffled_weights = tuple(sorted_weights[i] for i in (1, 2, 0))
+
+    target_sorted = engine.daily_target(FEMALE_58, sorted_targets, (), ON)
+    target_shuffled = engine.daily_target(FEMALE_58, shuffled_targets, (), ON)
+    weight_sorted = engine.daily_target(FEMALE_58, (), sorted_weights, ON)
+    weight_shuffled = engine.daily_target(FEMALE_58, (), shuffled_weights, ON)
+
+    assert target_shuffled == target_sorted
+    assert target_shuffled.energy_kcal == pytest.approx(1650.0)
+    assert weight_shuffled == weight_sorted
+    assert weight_shuffled.energy_kcal == pytest.approx(1440.0)
+    assert weight_shuffled.protein_g == pytest.approx(48.0)
+
+
+def test_daily_target_same_day_targets_use_last_in_input_order(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """스펙 3.7: 같은 날짜 목표가 둘이면 입력 순서상 마지막 값을 쓴다."""
+    targets = (
+        _team_target(date(2026, 11, 10), 1600.0, 55.0),
+        _team_target(date(2026, 11, 1), 1400.0, 45.0),
+        _team_target(date(2026, 11, 10), 1700.0, 60.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, targets, (), ON)
+
+    assert result.energy_kcal == pytest.approx(1700.0)
+    assert result.protein_g == pytest.approx(60.0)
+
+
+def test_daily_target_same_day_weights_use_last_in_input_order(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """같은 날짜 체중이 둘이면 입력 순서상 마지막 값을 쓴다."""
+    weights = (
+        WeightRecord(measured_on=date(2026, 11, 10), weight_kg=50.0),
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=70.0),
+        WeightRecord(measured_on=date(2026, 11, 10), weight_kg=45.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, (), weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1350.0)
+    assert result.protein_g == pytest.approx(45.0)
+
+
+@pytest.mark.parametrize("weight_kg", [0.0, -1.0])
+def test_daily_target_non_positive_selected_weight_raises(
+    engine: RuleBasedNutritionEngine, weight_kg: float
+) -> None:
+    """스펙 3.7: 선택된 체중이 0 이하면 `ValueError`."""
+    weights = (
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=50.0),
+        WeightRecord(measured_on=date(2026, 11, 10), weight_kg=weight_kg),
+    )
+
+    with pytest.raises(ValueError, match="체중"):
+        engine.daily_target(FEMALE_58, (), weights, ON)
+
+
+def test_daily_target_ignores_invalid_weight_when_team_target_applies(
+    engine: RuleBasedNutritionEngine,
+) -> None:
+    """선택되지 않은 체중은 검사하지 않는다: 팀 목표가 있으면 0 kg 체중이 있어도 오류가 없다."""
+    targets = (_team_target(date(2026, 11, 1), 1400.0, 45.0),)
+    weights = (WeightRecord(measured_on=date(2026, 11, 5), weight_kg=0.0),)
+
+    result = engine.daily_target(FEMALE_58, targets, weights, ON)
+
+    assert result.source is TargetSource.TEAM_SET
+
+
+def test_daily_target_ignores_older_invalid_weight(engine: RuleBasedNutritionEngine) -> None:
+    """선택되지 않은 체중은 검사하지 않는다: 이전 0 kg 뒤에 유효한 체중이 있으면 그것을 쓴다."""
+    weights = (
+        WeightRecord(measured_on=date(2026, 11, 1), weight_kg=0.0),
+        WeightRecord(measured_on=date(2026, 11, 10), weight_kg=50.0),
+    )
+
+    result = engine.daily_target(FEMALE_58, (), weights, ON)
+
+    assert result.energy_kcal == pytest.approx(1500.0)
+    assert result.protein_g == pytest.approx(50.0)
+    assert result.source is TargetSource.ESPEN_WEIGHT

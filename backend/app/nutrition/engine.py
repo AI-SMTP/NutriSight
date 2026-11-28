@@ -6,8 +6,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import date
+
 from app.intake.types import SlotStatus
-from app.nutrition.types import MealNutrients, SlotIntake, SlotNutrition
+from app.nutrition.kdri import kdri_target
+from app.nutrition.types import (
+    DailyTarget,
+    MealNutrients,
+    PatientProfile,
+    SlotIntake,
+    SlotNutrition,
+    TargetRecord,
+    TargetSource,
+    WeightRecord,
+)
+
+# ESPEN 체중 기반 하루 목표 계수 (가이드 3절)
+ESPEN_ENERGY_KCAL_PER_KG = 30.0
+ESPEN_PROTEIN_G_PER_KG = 1.0
 
 
 class RuleBasedNutritionEngine:
@@ -48,6 +65,59 @@ class RuleBasedNutritionEngine:
             protein_g_est=protein_g,
             incomplete=incomplete,
         )
+
+    def daily_target(
+        self,
+        profile: PatientProfile,
+        targets: tuple[TargetRecord, ...],
+        weights: tuple[WeightRecord, ...],
+        on: date,
+    ) -> DailyTarget:
+        """진료팀 설정 → 체중(ESPEN) → 2025 섭취기준 순서로 그날 목표를 고른다.
+
+        `on` 이후 날짜의 기록은 무시한다. 선택된 목표 기록의 `source`는 그대로 돌려준다.
+        선택된 체중이 0 이하면 `ValueError`.
+        """
+        target = _latest_on_or_before(targets, lambda record: record.effective_from, on)
+        if target is not None:
+            return DailyTarget(
+                energy_kcal=target.energy_kcal,
+                protein_g=target.protein_g,
+                source=target.source,
+            )
+
+        weight = _latest_on_or_before(weights, lambda record: record.measured_on, on)
+        if weight is not None:
+            return _espen_target(weight)
+
+        return kdri_target(profile.sex, on.year - profile.birth_year)
+
+
+def _latest_on_or_before[T](
+    records: tuple[T, ...], record_date: Callable[[T], date], on: date
+) -> T | None:
+    """날짜가 `on` 이하인 기록 중 가장 늦은 것. 같은 날짜면 입력 순서상 마지막, 없으면 None.
+
+    입력 정렬 순서에 기대지 않도록 한 번 훑으며 날짜가 같거나 늦으면 바꿔 잡는다.
+    """
+    best: T | None = None
+    best_date: date | None = None
+    for record in records:
+        current = record_date(record)
+        if current <= on and (best_date is None or current >= best_date):
+            best, best_date = record, current
+    return best
+
+
+def _espen_target(weight: WeightRecord) -> DailyTarget:
+    """체중으로 ESPEN 하루 목표를 낸다. 체중이 0 이하면 `ValueError`."""
+    if weight.weight_kg <= 0:
+        raise ValueError(f"{weight.measured_on} 체중이 0 이하다: {weight.weight_kg} kg")
+    return DailyTarget(
+        energy_kcal=weight.weight_kg * ESPEN_ENERGY_KCAL_PER_KG,
+        protein_g=weight.weight_kg * ESPEN_PROTEIN_G_PER_KG,
+        source=TargetSource.ESPEN_WEIGHT,
+    )
 
 
 def _validated_fraction(intake: SlotIntake) -> float:
