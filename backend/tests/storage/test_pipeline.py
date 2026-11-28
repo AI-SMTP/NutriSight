@@ -35,6 +35,7 @@ from app.storage.pipeline import (
     get_order_patient_day,
     get_order_state,
     get_photo,
+    get_plan_baseline_photo_id,
     insert_alert,
     insert_photo,
     list_current_post_photos,
@@ -43,6 +44,7 @@ from app.storage.pipeline import (
     replace_slot_intakes,
     set_order_photo,
     set_order_record,
+    set_order_record_status,
     update_photo_status,
     upsert_daily_intake,
 )
@@ -221,6 +223,43 @@ def test_set_order_record_writes_status_totals_and_flags(conn):
     assert order.protein_g_est == pytest.approx(0.0)
     assert order.incomplete is True
     assert order.staff_zero_reason == "refused"
+
+
+def test_set_order_record_status_changes_only_status(conn):
+    set_order_record(
+        conn,
+        ORDER_NS01,
+        record_status=RecordStatus.RECORDED,
+        energy_kcal_est=300.0,
+        protein_g_est=12.0,
+        incomplete=True,
+        staff_zero_reason=None,
+    )
+
+    set_order_record_status(conn, ORDER_NS01, RecordStatus.FAILED)
+
+    order = _order(conn, "NS01", ORDER_NS01)
+    assert order.record_status == RecordStatus.FAILED
+    assert order.energy_kcal_est == pytest.approx(300.0)
+    assert order.incomplete is True
+
+
+def test_get_plan_baseline_photo_id_returns_current_baseline_or_none(conn):
+    assert get_plan_baseline_photo_id(conn, PLAN_ID) is None
+    assert get_plan_baseline_photo_id(conn, "no-such-plan") is None
+
+    conn.execute(
+        "INSERT INTO photos (photo_id, kind, meal_plan_id, meal_order_id, uploader_role, "
+        "file_path, status, uploaded_at, updated_at, data_source) "
+        "VALUES ('ph_b', 'baseline', ?, NULL, 'dietitian', 'photos/ph_b.jpg', 'done', ?, ?, "
+        "'upload')",
+        (PLAN_ID, T1, T1),
+    )
+    conn.execute(
+        "UPDATE meal_plans SET baseline_photo_id = 'ph_b' WHERE meal_plan_id = ?", (PLAN_ID,)
+    )
+
+    assert get_plan_baseline_photo_id(conn, PLAN_ID) == "ph_b"
 
 
 # 현재 식후 사진 조회 --------------------------------------------------------

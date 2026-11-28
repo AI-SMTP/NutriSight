@@ -195,6 +195,14 @@ def get_plan_order(
     return None if row is None else _plan_order(row)
 
 
+def get_plan_baseline_photo_id(conn: sqlite3.Connection, meal_plan_id: str) -> str | None:
+    """배식 계획의 현재 기준 사진 ID. 계획이 없거나 기준 사진이 없으면 None."""
+    row = conn.execute(
+        "SELECT baseline_photo_id FROM meal_plans WHERE meal_plan_id = ?", (meal_plan_id,)
+    ).fetchone()
+    return None if row is None else row[0]
+
+
 def set_plan_baseline(conn: sqlite3.Connection, meal_plan_id: str, photo_id: str) -> None:
     """배식 계획의 현재 기준 사진을 바꾼다. 이전 기준 사진 행은 남는다."""
     conn.execute(
@@ -214,6 +222,16 @@ def set_order_photo(
     conn.execute(
         "UPDATE meal_orders SET post_photo_id = ?, record_status = ? WHERE meal_order_id = ?",
         (post_photo_id, str(record_status), meal_order_id),
+    )
+
+
+def set_order_record_status(
+    conn: sqlite3.Connection, meal_order_id: str, record_status: RecordStatus
+) -> None:
+    """발주의 기록 상태만 바꾼다. 끼니 합계·칸별 섭취·현재 식후 사진은 그대로 둔다."""
+    conn.execute(
+        "UPDATE meal_orders SET record_status = ? WHERE meal_order_id = ?",
+        (str(record_status), meal_order_id),
     )
 
 
