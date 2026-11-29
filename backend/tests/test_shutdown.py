@@ -64,7 +64,7 @@ DEMO_DAYS = {DEMO, DEMO + timedelta(days=1)}
 def gated_generator(monkeypatch: pytest.MonkeyPatch) -> ScriptedGenerator:
     """풀지 않는 `asyncio.Event`에서 멈추는 생성기를 `RECOMMENDER=gated`로 등록한다."""
     generator = ScriptedGenerator(gate=asyncio.Event())
-    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, GATED, lambda settings: generator)
+    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, GATED, lambda settings, inputs: generator)
     return generator
 
 

@@ -28,6 +28,8 @@ from app import wiring
 from tests.support.settings import real_agent_settings
 
 MOCK_MODEL_ID = "claude-mock"
+# 오류 응답 본문에 싣는 문장. 테스트는 이 문장이 오류 메시지·로그로 새지 않는지 본다.
+MOCK_ERROR_TEXT = "모의 오류"
 Block = dict[str, Any]
 
 
@@ -157,7 +159,7 @@ class MockAnthropic:
             raise AssertionError(f"모의 응답이 모자란다: {index + 1}번째 요청")
         reply = self._replies[index]
         if reply.status != 200:
-            error = {"type": "invalid_request_error", "message": "모의 오류"}
+            error = {"type": "invalid_request_error", "message": MOCK_ERROR_TEXT}
             return httpx2.Response(reply.status, json={"type": "error", "error": error})
         if body.get("stream"):
             headers = {"content-type": "text/event-stream"}
@@ -226,6 +228,22 @@ def body_text(body: dict[str, Any]) -> str:
 def reply_thinking(replies: Iterable[Reply]) -> list[Block]:
     """응답들에서 받은 thinking 블록(응답 순서)."""
     return [block for reply in replies for block in reply.blocks if block["type"] == "thinking"]
+
+
+def tool_result_json(body: dict[str, Any], call_id: str) -> Any:
+    """요청 본문에서 도구 호출 `call_id`의 `tool_result` 내용을 JSON으로 읽는다."""
+    blocks = [
+        block
+        for message in body["messages"]
+        if isinstance(message["content"], list)
+        for block in message["content"]
+        if block.get("type") == "tool_result"
+    ]
+    found = next((block for block in blocks if block["tool_use_id"] == call_id), None)
+    if found is None:
+        raise AssertionError(f"도구 결과가 요청 본문에 없다: {call_id}")
+    raw = found["content"]
+    return json.loads(raw if isinstance(raw, str) else "".join(b["text"] for b in raw))
 
 
 def request_thinking(body: dict[str, Any]) -> list[Block]:

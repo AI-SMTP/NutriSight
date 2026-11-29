@@ -37,8 +37,11 @@ CONTRACTS: tuple[tuple[str, str, str], ...] = (
     ("recommender", "recommendation_generator", "RECOMMENDATION_GENERATORS"),
 )
 CONTRACT_IDS = [setting for setting, *_ in CONTRACTS]
-# 생성 함수가 `(settings)`만 받는 등록부. `PATIENT_DATA_PORTS`는 `(settings, runtime)`을 받는다.
-SETTINGS_ONLY_CONTRACTS = tuple(c for c in CONTRACTS if c[2] != "PATIENT_DATA_PORTS")
+# 생성 함수가 `(settings)`만 받는 등록부. `PATIENT_DATA_PORTS`는 `(settings, runtime)`,
+# `RECOMMENDATION_GENERATORS`는 `(settings, inputs)`를 받는다.
+SETTINGS_ONLY_CONTRACTS = tuple(
+    c for c in CONTRACTS if c[2] not in {"PATIENT_DATA_PORTS", "RECOMMENDATION_GENERATORS"}
+)
 
 
 def test_default_settings_put_default_implementations_on_app_state(
@@ -229,11 +232,35 @@ def test_generator_alternative_is_used_by_recommendation_deps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     alternative = FakeRecommendationGenerator(fail=True)
-    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, "alt", lambda settings: alternative)
+    monkeypatch.setitem(
+        wiring.RECOMMENDATION_GENERATORS, "alt", lambda settings, inputs: alternative
+    )
 
     app = create_app(Settings(_env_file=None, recommender="alt"))
 
     assert app.state.recommendation_deps.generator is alternative
+
+
+def test_registered_generator_alternative_receives_app_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    alternative = FakeRecommendationGenerator()
+    received: list[tuple[Settings, wiring.GeneratorInputs]] = []
+
+    def factory(settings: Settings, inputs: wiring.GeneratorInputs) -> FakeRecommendationGenerator:
+        received.append((settings, inputs))
+        return alternative
+
+    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, "alt", factory)
+    settings = Settings(_env_file=None, recommender="alt")
+
+    app = create_app(settings)
+
+    assert app.state.recommendation_generator is alternative
+    [(got_settings, got_inputs)] = received
+    assert got_settings == settings
+    assert got_inputs.patient_data is app.state.patient_data
+    assert got_inputs.guideline_search is app.state.guideline_search
 
 
 @pytest.mark.parametrize("setting", [*CONTRACT_IDS, "agent"])
@@ -394,10 +421,11 @@ def test_real_agent_request_payload_carries_effort_and_adaptive_thinking(effort:
     assert payload["max_tokens"] == 8000
 
 
-def test_importing_app_main_does_not_load_langchain_anthropic(
+def test_importing_app_main_does_not_load_real_model_modules(
     clean_settings_env: pytest.MonkeyPatch,
 ) -> None:
-    # `clean_settings_env`가 `AGENT`를 지운 환경(기본값 `fake`)을 하위 프로세스가 물려받는다.
+    # `clean_settings_env`가 `AGENT`·`RECOMMENDER`를 지운 환경(기본값 `fake`)을 하위 프로세스가
+    # 물려받는다. `app.main` import가 모듈 수준에서 기본 `create_app()`을 실행한다.
     # 하위 프로세스는 conftest를 거치지 않으므로 `app.main` import 전에 dotenv 읽기를 꺼
     # `backend/.env`를 막는다.
     code = (
@@ -406,7 +434,8 @@ def test_importing_app_main_does_not_load_langchain_anthropic(
         "Settings.model_config['env_file'] = None\n"
         "assert Settings.model_config.get('env_file') is None, 'dotenv must be disabled'\n"
         "import app.main\n"
-        "assert 'langchain_anthropic' not in sys.modules\n"
+        "assert 'langchain_anthropic' not in sys.modules, 'langchain_anthropic'\n"
+        "assert 'app.recommender.agent_generator' not in sys.modules, 'agent_generator'\n"
     )
 
     result = subprocess.run(
@@ -418,3 +447,70 @@ def test_importing_app_main_does_not_load_langchain_anthropic(
     )
 
     assert result.returncode == 0, result.stderr
+
+
+# --- RECOMMENDER=real 등록 (Story 4) ---
+
+
+def _assert_chat_anthropic_follows_settings(model: object, settings: Settings) -> None:
+    """모델이 `AGENT_*` 설정으로 만든 `ChatAnthropic`인지 확인한다."""
+    from langchain_anthropic import ChatAnthropic
+
+    assert isinstance(model, ChatAnthropic)
+    assert model.model == settings.agent_model
+    assert model.reasoning_effort == settings.agent_effort
+    assert model.max_tokens == settings.agent_max_tokens
+    assert model.default_request_timeout == pytest.approx(settings.agent_turn_timeout_s)
+    assert model.max_retries == 1
+    assert model.anthropic_api_url == "https://api.anthropic.com"
+
+
+def test_recommender_real_registers_agent_generator_with_fake_agent(
+    clean_settings_env: pytest.MonkeyPatch,
+) -> None:
+    from app.recommender.agent_generator import AgentRecommendationGenerator
+
+    settings = Settings(_env_file=None, recommender="real", anthropic_api_key="sk-test-not-real")
+
+    app = create_app(settings)
+
+    generator = app.state.recommendation_generator
+    assert isinstance(generator, AgentRecommendationGenerator)
+    _assert_chat_anthropic_follows_settings(generator.model, settings)
+    assert isinstance(app.state.chat_deps.model, FakeChatModel)
+    assert generator.patient_data is app.state.patient_data
+    assert generator.guideline_search is app.state.guideline_search
+
+
+def test_recommender_real_builds_separate_model_with_real_agent() -> None:
+    from app.recommender.agent_generator import AgentRecommendationGenerator
+
+    settings = real_agent_settings(
+        recommender="real",
+        agent_model="claude-test-model",
+        agent_effort="low",
+        agent_max_tokens=1234,
+        agent_turn_timeout_s=45.0,
+    )
+
+    app = create_app(settings)
+
+    generator = app.state.recommendation_generator
+    assert isinstance(generator, AgentRecommendationGenerator)
+    chat_model = app.state.chat_deps.model
+    assert generator.model is not chat_model
+    # 기본값과 다른 `AGENT_*` 값이 두 모델에 모두 실린다.
+    for model in (generator.model, chat_model):
+        _assert_chat_anthropic_follows_settings(model, settings)
+    assert generator.patient_data is app.state.patient_data
+    assert generator.guideline_search is app.state.guideline_search
+
+
+@pytest.mark.parametrize("api_key", [None, "", "   "])
+def test_recommender_real_without_api_key_raises_config_error(
+    clean_settings_env: pytest.MonkeyPatch, api_key: str | None
+) -> None:
+    settings = Settings(_env_file=None, recommender="real", anthropic_api_key=api_key)
+
+    with pytest.raises(ConfigError, match=r"^RECOMMENDER=real requires ANTHROPIC_API_KEY$"):
+        create_app(settings)
