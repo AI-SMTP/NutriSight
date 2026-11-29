@@ -348,6 +348,7 @@ class _ToolSpec:
     description: str
     args_schema: type[BaseModel]
     handler: Callable[..., Awaitable[ToolResult]]  # (scope, 단계, **검증된 인자)
+    writes: bool  # 카드를 저장하는 도구인지. 모델에 보내는 정의에는 실리지 않는다
 
 
 # 모델에 보내는 도구 정의와 순서. 바꾸면 기존 스레드의 요청 접두부가 맞지 않는다(스펙 3.5).
@@ -358,6 +359,7 @@ _TOOL_SPECS: tuple[_ToolSpec, ...] = (
         "조회한다. 카드를 고치기 전에 먼저 호출한다.",
         IntakeSummaryArgs,
         _get_intake_summary,
+        writes=False,
     ),
     _ToolSpec(
         SEARCH_TOOL,
@@ -365,6 +367,7 @@ _TOOL_SPECS: tuple[_ToolSpec, ...] = (
         "requires_clinical_review가 참이면 단정하지 않는다.",
         SearchGuidelinesArgs,
         _search_guidelines,
+        writes=False,
     ),
     _ToolSpec(
         DRAFT_TOOL,
@@ -372,6 +375,7 @@ _TOOL_SPECS: tuple[_ToolSpec, ...] = (
         "보낸다. 의사가 추가한 항목(added_by=doctor)은 지울 수 없다. 처방 확정은 하지 않는다.",
         DraftPrescriptionArgs,
         _draft_prescription,
+        writes=True,
     ),
 )
 
@@ -400,3 +404,8 @@ def _bind(spec: _ToolSpec, scope: PatientScope) -> BaseTool:
 def build_patient_tools(scope: PatientScope) -> tuple[BaseTool, ...]:
     """`scope`의 환자에 묶인 도구 세 개를 고정 순서로 만든다."""
     return tuple(_bind(spec, scope) for spec in _TOOL_SPECS)
+
+
+def build_read_tools(scope: PatientScope) -> tuple[BaseTool, ...]:
+    """`build_patient_tools`에서 카드를 저장하는 도구만 뺀 도구. 순서·정의는 같다."""
+    return tuple(_bind(spec, scope) for spec in _TOOL_SPECS if not spec.writes)

@@ -26,6 +26,7 @@ from app.services.fake_patient_data import FakePatientData
 from app.services.generation import PatientLocks
 from app.services.runtime import AppRuntime
 from app.services.sqlite_patient_data import SqlitePatientData
+from tests.support.settings import real_agent_settings
 
 # (설정 필드, app.state 속성, 등록부 이름)
 CONTRACTS: tuple[tuple[str, str, str], ...] = (
@@ -290,14 +291,6 @@ def test_unknown_fake_intake_scenario_from_env_raises_config_error(
         create_app()
 
 
-def _real_settings(**overrides: object) -> Settings:
-    """`AGENT=real`과 가짜 키를 넣은 설정. 나머지는 기본값이다."""
-    return Settings(
-        _env_file=None,
-        **{"agent": "real", "anthropic_api_key": "sk-test-not-real", **overrides},
-    )
-
-
 def test_agent_models_register_fake_and_real() -> None:
     assert set(wiring.AGENT_MODELS) == {"fake", "real"}
 
@@ -333,19 +326,19 @@ def test_registered_agent_model_alternative_is_selected_by_name(
 
 def test_create_app_rejects_real_agent_without_api_key() -> None:
     with pytest.raises(ConfigError, match=r"^AGENT=real requires ANTHROPIC_API_KEY$"):
-        create_app(_real_settings(anthropic_api_key=None))
+        create_app(real_agent_settings(anthropic_api_key=None))
 
 
 @pytest.mark.parametrize("api_key", ["", "   "])
 def test_real_agent_with_blank_api_key_raises_config_error(api_key: str) -> None:
     with pytest.raises(ConfigError, match=r"^AGENT=real requires ANTHROPIC_API_KEY$"):
-        wiring.AGENT_MODELS["real"](_real_settings(anthropic_api_key=api_key))
+        wiring.AGENT_MODELS["real"](real_agent_settings(anthropic_api_key=api_key))
 
 
 def test_real_agent_builds_chat_anthropic_from_settings() -> None:
     from langchain_anthropic import ChatAnthropic
 
-    settings = _real_settings(
+    settings = real_agent_settings(
         anthropic_api_key="  sk-test-not-real  ",
         agent_model="claude-test-model",
         agent_effort="low",
@@ -374,7 +367,7 @@ def test_real_agent_pins_anthropic_base_url_regardless_of_environment(
     monkeypatch.setenv("ANTHROPIC_API_URL", "https://api-url.invalid")
     monkeypatch.setenv("LANGSMITH_GATEWAY", "https://gateway.invalid")
 
-    model = wiring.AGENT_MODELS["real"](_real_settings())
+    model = wiring.AGENT_MODELS["real"](real_agent_settings())
 
     assert isinstance(model, ChatAnthropic)
     assert model.anthropic_api_url == "https://api.anthropic.com"
@@ -387,7 +380,7 @@ def test_real_agent_request_payload_carries_effort_and_adaptive_thinking(effort:
     from langchain_anthropic import ChatAnthropic
     from langchain_core.messages import HumanMessage
 
-    model = wiring.AGENT_MODELS["real"](_real_settings(agent_effort=effort))
+    model = wiring.AGENT_MODELS["real"](real_agent_settings(agent_effort=effort))
     assert isinstance(model, ChatAnthropic)
     assert model.model == "claude-opus-5-5"
 

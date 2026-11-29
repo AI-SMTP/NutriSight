@@ -26,6 +26,7 @@ from pydantic import Field
 
 from app.recommender.agent.fake_model import FakeChatModel
 from app.recommender.agent.graph import (
+    CARD_SYSTEM_PROMPT,
     RECURSION_LIMIT,
     SYSTEM_PROMPT,
     ModelCallError,
@@ -146,11 +147,12 @@ async def _stream(
 # ---- 프롬프트·조립 ----------------------------------------------------------------------
 
 
-def test_system_prompt_has_no_patient_or_date() -> None:
-    assert SYSTEM_PROMPT.strip()
-    assert "NS0" not in SYSTEM_PROMPT
-    assert "202" not in SYSTEM_PROMPT
-    assert re.search(r"\d{4}|\d+월|\{|\}", SYSTEM_PROMPT) is None
+@pytest.mark.parametrize("prompt", [SYSTEM_PROMPT, CARD_SYSTEM_PROMPT], ids=["chat", "card"])
+def test_system_prompt_has_no_patient_or_date(prompt: str) -> None:
+    assert prompt.strip()
+    assert "NS0" not in prompt
+    assert "202" not in prompt
+    assert re.search(r"\d{4}|\d+월|\{|\}", prompt) is None
 
 
 @pytest.mark.parametrize(

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +16,6 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.channels.binop import BinaryOperatorAggregate
 from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Durability
 from pydantic import Field
 
@@ -31,16 +27,17 @@ from app.recommender.agent.history import (
     repair_dangling_calls,
     visible_messages,
 )
-from app.recommender.agent.tools import ChatCards
-from app.services.ports import RecommendationCard, RecommendationItem
 from tests.agent.support import (
     DRAFT_TOOL,
     SUMMARY_TOOL,
     THREAD_ID,
+    HangingCards,
     committed_messages,
+    drain,
     make_agent,
     make_scope,
     memory_cards,
+    open_saver,
     run_turn,
     thread_config,
     tool_call_message,
@@ -78,43 +75,6 @@ class RecordingFakeModel(FakeChatModel):
         self.inputs.append(list(messages))
         async for chunk in super()._astream(messages, stop, run_manager, **kwargs):
             yield chunk
-
-
-class HangingCards:
-    """카드 읽기에서 멈춘다. 멈춘 순간 `started`가 켜진다."""
-
-    def __init__(self, inner: ChatCards) -> None:
-        self._inner = inner
-        self.started = asyncio.Event()
-
-    async def current(self) -> RecommendationCard | None:
-        self.started.set()
-        await asyncio.Event().wait()
-        return await self._inner.current()
-
-    async def save(
-        self,
-        recommendation_id: str,
-        edits: tuple[RecommendationItem, ...],
-        expected_updated_at: datetime,
-    ) -> RecommendationCard:
-        return await self._inner.save(recommendation_id, edits, expected_updated_at)
-
-
-async def drain(
-    agent: CompiledStateGraph[Any, Any, Any, Any],
-    question: str,
-    config: RunnableConfig,
-    **kwargs: Any,
-) -> None:
-    """질문 하나를 넣고 대화 턴과 같은 `stream_mode`로 스트림을 끝까지 읽는다."""
-    async for _ in agent.astream(
-        {"messages": [HumanMessage(question)]},
-        config,
-        stream_mode=["messages", "updates"],
-        **kwargs,
-    ):
-        pass
 
 
 def unpaired(messages: Sequence[BaseMessage]) -> list[str]:
@@ -395,15 +355,6 @@ async def test_late_checkpoint_does_not_become_latest(
 
 
 # ---------------------------------------------------------------- 이벤트 루프 틱마다 취소
-
-
-@asynccontextmanager
-async def open_saver(kind: str, tmp_path: Path) -> AsyncIterator[BaseCheckpointSaver[Any]]:
-    if kind == "memory":
-        yield InMemorySaver()
-        return
-    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
-        yield saver
 
 
 FIRST_TURN = "first"  # 취소되는 턴의 체크포인트 메타데이터 표식

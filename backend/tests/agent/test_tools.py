@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from app.recommender import agent as agent_package
 from app.recommender.agent.card_schema import DRAFT_ITEMS_MAX
-from app.recommender.agent.tools import PatientScope, build_patient_tools
+from app.recommender.agent.tools import PatientScope, build_patient_tools, build_read_tools
 from app.recommender.guideline_types import GuidelineHit
 from app.services.fake_patient_data import (
     ACTIVE_ID,
@@ -125,6 +125,16 @@ def test_tools_come_in_fixed_order() -> None:
     names = [tool.name for tool in build_patient_tools(make_scope())]
 
     assert names == [SUMMARY_TOOL, SEARCH_TOOL, DRAFT_TOOL]
+
+
+def test_read_tools_drop_write_tools_and_keep_definitions() -> None:
+    scope = make_scope()
+    read = build_read_tools(scope)
+    full = {tool.name: tool for tool in build_patient_tools(scope)}
+
+    assert [tool.name for tool in read] == [SUMMARY_TOOL, SEARCH_TOOL]
+    for tool in read:
+        assert convert_to_openai_tool(tool) == convert_to_openai_tool(full[tool.name])
 
 
 def test_tool_arguments_are_only_the_spec_ones() -> None:

@@ -1,4 +1,4 @@
-"""모델이 보내는 추천 항목 스키마 `DraftItem`과 도메인 변환 (대화 스펙 3.4).
+"""모델이 보내는 추천 항목 스키마 `DraftItem`·카드 `CardOutput`과 도메인 변환 (대화 스펙 3.4·3.5).
 
 대화 도구 인자와 구조화 출력이 같은 모델을 쓴다. 그래서 길이·범위 제약을 필드에 넣지 않고 타입만
 거른다. 값 규칙은 저장 전 `validate_items`가 검사한다.
@@ -14,6 +14,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, Field
 
+from app.recommender.generator_types import GeneratedCard
 from app.services.item_rules import DETAIL_MAX, DURATION_MAX_DAYS, TITLE_MAX
 from app.services.ports import AddedBy, EvidenceRef, PrescriptionType, RecommendationItem
 
@@ -82,3 +83,17 @@ def item_payload(item: RecommendationItem) -> dict[str, Any]:
         "evidence": [{"doc_id": ref.doc_id, "section": ref.section} for ref in item.evidence],
         "added_by": item.added_by.value,
     }
+
+
+class CardOutput(BaseModel):
+    """추천 카드 한 장. 환자 상태에 맞는 처방 항목과 의료진 확인이 필요한 주의 사항."""
+
+    items: list[DraftItem]
+    cautions: list[str]
+
+    def to_generated_card(self) -> GeneratedCard:
+        """항목 순서를 지킨 `added_by = agent`인 생성 결과로 바꾼다. 값 규칙은 검사하지 않는다."""
+        return GeneratedCard(
+            items=tuple(item.to_item() for item in self.items),
+            cautions=tuple(self.cautions),
+        )

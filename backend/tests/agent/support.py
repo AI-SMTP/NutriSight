@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -21,6 +23,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 
 from app.recommender.agent.graph import RECURSION_LIMIT, build_chat_agent
@@ -245,3 +248,51 @@ async def run_turn(
         earlier = (await agent.aget_state(thread_config())).values.get("messages", [])
         state = await agent.ainvoke({"messages": [HumanMessage(question)]}, thread_config())
     return state["messages"][len(earlier) :]
+
+
+class HangingCards:
+    """카드 읽기에서 멈춘다. 멈춘 순간 `started`가 켜진다."""
+
+    def __init__(self, inner: ChatCards) -> None:
+        self._inner = inner
+        self.started = asyncio.Event()
+
+    async def current(self) -> RecommendationCard | None:
+        self.started.set()
+        await asyncio.Event().wait()
+        return await self._inner.current()
+
+    async def save(
+        self,
+        recommendation_id: str,
+        edits: tuple[RecommendationItem, ...],
+        expected_updated_at: datetime,
+    ) -> RecommendationCard:
+        return await self._inner.save(recommendation_id, edits, expected_updated_at)
+
+
+async def drain(
+    agent: CompiledStateGraph[Any, Any, Any, Any],
+    question: str,
+    config: RunnableConfig,
+    **kwargs: Any,
+) -> None:
+    """질문 하나를 넣고 대화 턴과 같은 `stream_mode`로 스트림을 끝까지 읽는다."""
+    async for _ in agent.astream(
+        {"messages": [HumanMessage(question)]},
+        config,
+        stream_mode=["messages", "updates"],
+        **kwargs,
+    ):
+        pass
+
+
+@asynccontextmanager
+async def open_saver(kind: str, tmp_path: Path) -> AsyncIterator[BaseCheckpointSaver[Any]]:
+    """`kind`가 `memory`면 새 `InMemorySaver`, 아니면 `tmp_path/checkpoints.db`를 연
+    `AsyncSqliteSaver`."""
+    if kind == "memory":
+        yield InMemorySaver()
+        return
+    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
+        yield saver
