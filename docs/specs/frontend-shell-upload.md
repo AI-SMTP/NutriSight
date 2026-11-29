@@ -10,7 +10,7 @@
 
 백엔드는 `pnpm build` 결과(`frontend/dist`)를 `/`에서 정적 파일로 제공하고, API 경로가 아닌 화면 주소의 HTML 요청에는 `index.html`을 돌려준다. 개발 중에는 Vite 개발 서버가 `/api`를 백엔드로 프록시한다.
 
-이 문서가 다루는 범위 밖: 업로드·조회 API와 SSE 서버의 구현, 사진 저장·검증, 업로드 크기 상한(사진 파이프라인 문서와 `docs/system-architecture.md` 9절), 화면 ③(의사)·④(처리 상태)와 재시도 버튼(T7), 디자인 후보 선택, 로그인·권한. 이 문서의 설계 결정은 모두 팀 확정이 아니라 제안이다.
+이 문서가 다루는 범위 밖: 업로드·조회 API와 SSE 서버의 구현, 사진 저장·검증, 업로드 크기 상한(사진 파이프라인 문서와 `docs/system-architecture.md` 9절), 화면 ③(의사)·④(처리 상태)와 재시도 버튼(`docs/specs/frontend-doctor-status.md`), 디자인 후보 선택, 로그인·권한. 이 문서의 설계 결정은 모두 팀 확정이 아니라 제안이다.
 
 ## 구조 / 스키마
 
@@ -124,7 +124,7 @@ backend/
 | `/camera-check` | 촬영 확인. API를 부르지 않는다 |
 | 그 밖 | `/`로 이동 |
 
-모든 화면이 `AppLayout`(서비스 이름 "NutriSight", 화면 제목, 역할 배지)을 공유한다. `/baseline`과 `/post-meal`은 그 안의 `MealScreensLayout`(SSE Provider)을 한 번 더 공유하고, `/doctor`·`/doctor/:patientId`·`/status`는 `DeskScreensLayout`(PC 너비, SSE Provider)을 공유한다. 화면 ③④의 코드는 `lazy` import로 따로 청크가 되어 ①②를 여는 휴대전화가 내려받지 않는다.
+모든 화면이 `AppLayout`(서비스 이름 "NutriSight", 화면 제목, 역할 배지)을 공유한다. `/baseline`과 `/post-meal`은 그 안의 `MealScreensLayout`(SSE Provider)을 한 번 더 공유하고, `/doctor`·`/doctor/:patientId`·`/status`는 `DeskScreensLayout`(PC 너비, SSE Provider)을 공유한다. 화면 ③④의 코드는 `lazy` import로 따로 청크가 되어 ①②를 여는 휴대전화가 내려받지 않는다. 화면 ③④의 동작은 `docs/specs/frontend-doctor-status.md`에 있다.
 
 ### 디자인 토큰
 
