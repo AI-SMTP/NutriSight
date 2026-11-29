@@ -26,7 +26,7 @@ from langsmith.utils import get_env_var, tracing_is_enabled
 
 from app.nutrition.fake import FakeNutritionEngine
 from app.recommender.agent import stream as stream_module
-from app.recommender.agent.events import ERROR_MESSAGES, ChatEvent, ErrorCode
+from app.recommender.agent.events import ChatEvent, ErrorCode
 from app.recommender.agent.fake_model import FakeChatModel
 from app.recommender.fake_guideline import FakeGuidelineSearch
 from app.services import chat
@@ -39,7 +39,7 @@ from app.services.unit_of_work import run_in_db
 from app.storage import queries
 from tests.agent.conftest import TRACING_ENV_NAMES
 from tests.agent.conftest import tracing_disabled as tracing_disabled  # autouse 재사용
-from tests.agent.support import committed_messages, thread_config
+from tests.agent.support import committed_messages, error_payload, thread_config
 from tests.services.chat_turn_support import (
     SECRET,
     BurstModel,
@@ -264,7 +264,7 @@ async def test_failure_sends_single_fixed_error(
     events = await ask(env, deps, thread_id)
 
     errors = [event for event in events if event.name == "error"]
-    assert errors == [ChatEvent("error", {"code": code.value, "message": ERROR_MESSAGES[code]})]
+    assert errors == [ChatEvent("error", error_payload(code))]
     assert events[-1] == errors[0]
     assert "done" not in names(events)
     assert all(SECRET not in event.to_json() for event in events)

@@ -54,6 +54,7 @@ from tests.agent.support import (
     Before,
     ScriptedModel,
     committed_messages,
+    error_payload,
     make_agent,
     make_scope,
     memory_cards,
@@ -179,7 +180,7 @@ def test_error_codes_are_spec_values() -> None:
 def test_error_event_has_fixed_korean_message(code: ErrorCode) -> None:
     event = error(code)
 
-    assert event == ChatEvent("error", {"code": code.value, "message": ERROR_MESSAGES[code]})
+    assert event == ChatEvent("error", error_payload(code))
     assert any("가" <= char <= "힣" for char in ERROR_MESSAGES[code])
 
 

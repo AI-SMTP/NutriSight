@@ -8,13 +8,11 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 
 from app.api.schemas import MESSAGE_TEXT_MAX
@@ -24,6 +22,7 @@ from app.services.chat import SqliteChatCards, TurnChannel
 from app.services.ports import RecommendationItem
 from app.services.recommendations import UPDATED_EVENT
 from app.storage.db import connect
+from tests.agent.support import DRAFT_TOOL, SEARCH_TOOL, SUMMARY_TOOL
 from tests.api.cards import (
     CARD_ID,
     CARD_ITEMS,
@@ -35,6 +34,7 @@ from tests.api.cards import (
     patch_url,
     read_card,
 )
+from tests.api.chat_support import Sse, ask, create_thread, get_messages, post_message
 from tests.api.pipeline_support import RunningApp, running_app
 from tests.storage.items import AGENT_ITEM, DOCTOR_ITEM
 
@@ -46,34 +46,9 @@ EVIDENCE = "단백질 강화의 근거를 알려 주세요"
 EDIT = "카드에 재평가 항목을 추가해 주세요"
 DOCTOR_TITLE = "의사가 고친 재평가"
 
-SUMMARY = "get_intake_summary"
-SEARCH = "search_guidelines"
-DRAFT = "draft_prescription"
-SUMMARY_PAIR = [f"tool_start:{SUMMARY}", f"tool_end:{SUMMARY}"]
-DRAFT_PAIR = [f"tool_start:{DRAFT}", f"tool_end:{DRAFT}"]
-
-
-@dataclass(frozen=True)
-class Sse:
-    """SSE 이벤트 하나(`event`·`data` JSON)."""
-
-    event: str
-    data: dict[str, Any]
-
-
-def parse_sse(body: str) -> list[Sse]:
-    """본문을 이벤트로 나눈다. 주석(`:`)만 있는 덩어리는 건너뛴다."""
-    events: list[Sse] = []
-    for block in body.replace("\r\n", "\n").split("\n\n"):
-        fields: dict[str, str] = {}
-        for line in block.split("\n"):
-            if not line or line.startswith(":"):
-                continue
-            name, _, value = line.partition(":")
-            fields[name] = value.removeprefix(" ")
-        if "event" in fields:
-            events.append(Sse(fields["event"], json.loads(fields["data"])))
-    return events
+SUMMARY_PAIR = [f"tool_start:{SUMMARY_TOOL}", f"tool_end:{SUMMARY_TOOL}"]
+SEARCH_PAIR = [f"tool_start:{SEARCH_TOOL}", f"tool_end:{SEARCH_TOOL}"]
+DRAFT_PAIR = [f"tool_start:{DRAFT_TOOL}", f"tool_end:{DRAFT_TOOL}"]
 
 
 def shape(events: list[Sse]) -> list[str]:
@@ -89,27 +64,6 @@ def shape(events: list[Sse]) -> list[str]:
 
 def tool_ends(events: list[Sse], tool: str) -> list[Sse]:
     return [e for e in events if e.event == "tool_end" and e.data["tool"] == tool]
-
-
-async def create_thread(api: RunningApp, patient_id: str) -> str:
-    response = await api.client.post(f"/api/patients/{patient_id}/threads")
-    assert response.status_code == 201, response.text
-    return response.json()["thread_id"]
-
-
-async def post_message(api: RunningApp, thread_id: str, body: object) -> httpx.Response:
-    return await api.client.post(f"/api/threads/{thread_id}/messages", json=body)
-
-
-async def ask(api: RunningApp, thread_id: str, text: str) -> list[Sse]:
-    """질문을 보내 끝난 스트림의 이벤트를 돌려준다. 마지막은 `done` 하나다."""
-    response = await post_message(api, thread_id, {"text": text})
-    assert response.status_code == 200, response.text
-    events = parse_sse(response.text)
-    assert [e.event for e in events].count("done") == 1
-    assert events[-1] == Sse("done", {"thread_id": thread_id})
-    assert all(e.event != "error" for e in events)
-    return events
 
 
 async def add_card(api: RunningApp, items: tuple[RecommendationItem, ...] = CARD_ITEMS) -> None:
@@ -144,7 +98,7 @@ async def test_evidence_question_streams_search_then_tokens_then_done(pipeline_d
 
         events = await ask(api, thread_id, EVIDENCE)
 
-    assert shape(events) == [f"tool_start:{SEARCH}", f"tool_end:{SEARCH}", "token", "done"]
+    assert shape(events) == [*SEARCH_PAIR, "token", "done"]
 
 
 async def test_edit_success_updates_card_and_streams_card_updated(pipeline_db: Path) -> None:
@@ -157,7 +111,7 @@ async def test_edit_success_updates_card_and_streams_card_updated(pipeline_db: P
         card = read_card(api.app_db)
 
     assert shape(events) == [*SUMMARY_PAIR, *DRAFT_PAIR, "card_updated", "token", "done"]
-    assert tool_ends(events, DRAFT)[0].data["ok"] is True
+    assert tool_ends(events, DRAFT_TOOL)[0].data["ok"] is True
     assert [e.data for e in events if e.event == "card_updated"] == [{"recommendation_id": CARD_ID}]
     assert card.last_modified_by.value == "chat"
     assert card.thread_id == thread_id
@@ -199,7 +153,7 @@ async def test_edit_rejected_when_doctor_patches_between_read_and_save(
         card = read_card(api.app_db)
 
     assert shape(events) == [*SUMMARY_PAIR, *DRAFT_PAIR, "token", "done"]
-    assert tool_ends(events, DRAFT)[0].data["ok"] is False
+    assert tool_ends(events, DRAFT_TOOL)[0].data["ok"] is False
     assert card.last_modified_by.value == "doctor"
     assert card.thread_id is None
     titles = {item.item_id: item.title for item in card.items}
@@ -256,9 +210,8 @@ async def test_messages_after_stream_show_question_and_answer_only(pipeline_db: 
         thread_id = await create_thread(api, INTAKE_PATIENT)
         events = await ask(api, thread_id, f"  {GENERAL}  ")
 
-        response = await api.client.get(f"/api/threads/{thread_id}/messages")
+        body = await get_messages(api, thread_id)
 
-    body = response.json()
     answer = "".join(e.data["text"] for e in events if e.event == "token")
     assert body["running"] is False
     assert body["messages"] == [

@@ -38,7 +38,7 @@ async def collect(channel: TurnChannel) -> list[ChatEvent]:
     return await asyncio.wait_for(run(), TIMEOUT)
 
 
-class _AsyncOnlyModel(BaseChatModel):
+class AsyncOnlyModel(BaseChatModel):
     """도구 정의를 쓰지 않고 비동기 경로만 쓰는 모델의 공통 부분."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -54,7 +54,7 @@ class _AsyncOnlyModel(BaseChatModel):
         raise NotImplementedError("비동기 경로만 쓴다")
 
 
-class RaisingModel(_AsyncOnlyModel):
+class RaisingModel(AsyncOnlyModel):
     """호출되면 `error`를 낸다."""
 
     error: Exception
@@ -63,7 +63,7 @@ class RaisingModel(_AsyncOnlyModel):
         raise self.error
 
 
-class HangingModel(_AsyncOnlyModel):
+class HangingModel(AsyncOnlyModel):
     """호출되면 `entered`를 켜고 끝없이 멈춘다."""
 
     entered: asyncio.Event = Field(default_factory=asyncio.Event)
@@ -74,7 +74,7 @@ class HangingModel(_AsyncOnlyModel):
         raise AssertionError("도달하지 않는다")
 
 
-class EndlessToolModel(_AsyncOnlyModel):
+class EndlessToolModel(AsyncOnlyModel):
     """매번 요약 도구를 부른다(단계 상한에 걸린다)."""
 
     async def _agenerate(self, messages: list[BaseMessage], *args: Any, **kw: Any) -> ChatResult:
@@ -83,7 +83,7 @@ class EndlessToolModel(_AsyncOnlyModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-class HookedAnswerModel(_AsyncOnlyModel):
+class HookedAnswerModel(AsyncOnlyModel):
     """호출 시점에 `hook`을 부르고 `text`로 답한다."""
 
     hook: Callable[[], None]
@@ -94,7 +94,7 @@ class HookedAnswerModel(_AsyncOnlyModel):
         return ChatResult(generations=[ChatGeneration(message=AIMessage(self.text))])
 
 
-class BurstModel(_AsyncOnlyModel):
+class BurstModel(AsyncOnlyModel):
     """`count`개의 답변 조각을 사이에 `await` 없이 한꺼번에 낸다."""
 
     count: int

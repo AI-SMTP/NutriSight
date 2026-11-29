@@ -26,6 +26,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 
+from app.recommender.agent.events import ERROR_MESSAGES, ErrorCode
 from app.recommender.agent.graph import RECURSION_LIMIT, build_chat_agent
 from app.recommender.agent.history import checkpoint_messages
 from app.recommender.agent.memory_cards import InMemoryChatCards
@@ -46,6 +47,12 @@ THREAD_ID = "thr_test"
 SUMMARY_TOOL = "get_intake_summary"
 SEARCH_TOOL = "search_guidelines"
 DRAFT_TOOL = "draft_prescription"
+
+
+def error_payload(code: ErrorCode) -> dict[str, str]:
+    """`code`의 `error` 이벤트 데이터(코드와 고정 문장)."""
+    return {"code": code.value, "message": ERROR_MESSAGES[code]}
+
 
 Before = Callable[[], Awaitable[object]]  # 모델이 그 응답을 내기 직전에 일어나는 일
 
