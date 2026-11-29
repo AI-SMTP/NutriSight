@@ -11,6 +11,7 @@ import { IntakeTrend } from "./IntakeTrend";
 import { DOCTOR_MESSAGES, PANEL_TITLES } from "./messages";
 import { PatientList } from "./PatientList";
 import { PrescriptionHistory } from "./PrescriptionHistory";
+import { RecommendationPanel } from "./RecommendationPanel";
 import { SummaryCard } from "./SummaryCard";
 import { useDoctorScreen, type DoctorScreen } from "./useDoctorScreen";
 
@@ -52,17 +53,20 @@ function DoctorBody({ patientId, screen }: DoctorViewProps) {
       return <p className={mealStyles.messageText}>{DOCTOR_MESSAGES.patientNotFound}</p>;
     case "available":
       // 환자별 본문은 환자마다 다시 마운트한다. 이후 패널(추천 카드 편집 등)이 환자별 상태를 두기 때문이다
-      return <PatientPanels key={patientId} screen={screen} />;
+      // `available`은 보는 환자가 있을 때만 온다(`patientStatusOf`)
+      if (patientId === null) return null;
+      return <PatientPanels key={patientId} patientId={patientId} screen={screen} />;
   }
 }
 
-/** 보는 환자의 패널들. 추천 카드 패널은 이 자리에 붙는다 */
-function PatientPanels({ screen }: { screen: DoctorScreen }) {
+/** 보는 환자의 패널들 */
+function PatientPanels({ patientId, screen }: { patientId: string; screen: DoctorScreen }) {
   return (
     <>
       <SummaryCard resource={screen.detail} />
       <IntakeTrend resource={screen.trend} />
       <AlertPanel resource={screen.alert} />
+      <RecommendationPanel patientId={patientId} resource={screen.recommendation} />
       <PrescriptionHistory resource={screen.prescriptions} />
     </>
   );

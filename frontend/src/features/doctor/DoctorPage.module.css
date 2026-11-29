@@ -122,3 +122,37 @@
   margin: 0;
   color: var(--color-text-muted);
 }
+
+/* 추천 카드 */
+.card {
+  display: grid;
+  gap: 8px;
+}
+
+.itemTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.itemMeta {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.cautions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

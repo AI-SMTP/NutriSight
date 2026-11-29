@@ -15,6 +15,8 @@ export interface DoctorPanelProps<T> {
   resource: ResourcePanelState<T>;
   /** 404 안내. 없으면 "환자를 찾을 수 없습니다" */
   notFoundMessage?: string;
+  /** 조회 상태와 관계없이 패널 끝에 보일 내용(쓰기 오류 안내 등) */
+  footer?: ReactNode;
   children: (data: T) => ReactNode;
 }
 
@@ -32,6 +34,7 @@ export function DoctorPanel<T>({
   title,
   resource,
   notFoundMessage = DOCTOR_MESSAGES.patientNotFound,
+  footer,
   children,
 }: DoctorPanelProps<T>) {
   const titleId = useId();
@@ -43,6 +46,7 @@ export function DoctorPanel<T>({
       <ResourcePanel resource={resource} notFoundMessage={notFoundMessage}>
         {children}
       </ResourcePanel>
+      {footer}
     </section>
   );
 }
