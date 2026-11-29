@@ -1,5 +1,5 @@
 /**
- * 추천 카드 편집기 화면(스펙 3.6 '수정'·'stale 뒤 다시 저장', 계획 T12.4). 상태는 `useCardEditor`가 가진다.
+ * 추천 카드 편집기 화면(`docs/specs/frontend-doctor-status.md` '수정 (PATCH)'·'stale 뒤 다시 저장'). 상태는 `useCardEditor`가 가진다.
  *
  * 단계별 표시:
  * - `editing`: 초안 편집 + "저장"

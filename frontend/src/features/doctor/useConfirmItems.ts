@@ -1,5 +1,5 @@
 /**
- * 추천 항목 확정 상태(스펙 3.6 '확정'·'오류', 계획 T13.2). `RecommendationPanel`(키 = 환자 ID)이 보유한다.
+ * 추천 항목 확정 상태(`docs/specs/frontend-doctor-status.md` '확정'·'오류'). `RecommendationPanel`(키 = 환자 ID)이 보유한다.
  *
  * 선택:
  * - 저장한 선택(`Selection`, 카드 ID 포함)은 그대로 쓰지 않는다. 카드를 그릴 때마다 `effectiveSelection(선택, 그 카드)`로
@@ -18,7 +18,7 @@
  * - 404: 시트를 닫고 카드를 다시 읽는다 (제안: 시트를 닫는 것). 422·연결 실패: 시트와 선택을 유지한다.
  * - 409·404 뒤 카드 재조회가 끝날 때까지 `reloading`이다(패널 잠금 표가 확정·체크 상자를 막는다).
  * - 안내는 시트가 열려 있으면 시트 안에, 닫혀 있으면 카드 패널 끝에 보인다(`RecommendationPanel`).
- * - 응답 본문으로 화면을 바꾸지 않는다(스펙 3.4 규칙 4).
+ * - 응답 본문으로 화면을 바꾸지 않는다(참조 문서 '조회 규칙' 규칙 5).
  */
 import { useState, type Dispatch, type SetStateAction } from "react";
 
@@ -79,7 +79,7 @@ interface Settle extends ConfirmItemsOptions {
 /** 201: 시트를 닫고 묶음을 버린 뒤 SSE를 기다리지 않고 세 자원을 직접 다시 읽는다 */
 function settleSuccess(settle: Settle): void {
   settle.setBundle(null);
-  // SSE가 붙어 있으면 `prescription.confirmed` 재조회와 GET이 겹친다. 스펙 3.6(SSE와 무관하게 직접 재조회)대로 둔 중복이다
+  // SSE가 붙어 있으면 `prescription.confirmed` 재조회와 GET이 겹친다. 참조 문서 '확정'(SSE와 무관하게 직접 재조회)대로 둔 중복이다
   void settle.refetchCard();
   settle.refetchAfterConfirm();
 }

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// 화면 ③ 의사·화면 ④ 처리 상태 실제 백엔드 E2E(스펙 3.9 '실제 백엔드 E2E').
+// 화면 ③ 의사·화면 ④ 처리 상태 실제 백엔드 E2E(`docs/specs/frontend-doctor-status.md` '실제 백엔드 E2E').
 // 프록시 모드 Vite → 실제 FastAPI(Fake 구현, 임시 VAR_DIR). `NUTRITION_ENGINE=fake`라 업로드로 경고가 오르지 않으므로
 // 처리 진행의 SSE 반영, 카드 조작·확정, 두 탭 반영·stale만 확인한다.
 //

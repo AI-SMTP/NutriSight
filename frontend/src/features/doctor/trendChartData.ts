@@ -1,5 +1,5 @@
 /**
- * 섭취 추이 차트·표가 함께 쓰는 행 변환(계획 Story 10 T10.2).
+ * 섭취 추이 차트·표가 함께 쓰는 행 변환(`docs/specs/frontend-doctor-status.md` '조회 규칙'의 섭취 추이).
  *
  * - API의 `days`는 기간 안에서 발주가 있는 날만 담는다(`docs/specs/patient-recommendation-api.md` '일별 섭취 규칙').
  * - `prescriptions`는 발주 유무와 관계없이 기간 안의 처방 확정 시점을 담는다. 그래서 처방 날짜가 `days`에 없을 수 있다.

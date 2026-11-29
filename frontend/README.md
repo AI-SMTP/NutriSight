@@ -62,9 +62,9 @@
 - `--lazy src/features/doctor/DoctorPage.tsx --lazy src/features/status/StatusPage.tsx`: 화면 ③④ 모듈이 정적 폐포에는 없고 동적 `import()`로 닿는 청크에만 있어야 한다. ①②를 여는 휴대전화가 ③④ 코드를 내려받지 않는다.
 - `--forbid-eager /node_modules/recharts/`: 정적 폐포의 어느 모듈 ID에도 `recharts`가 없어야 한다. 차트 라이브러리는 화면 ③ 청크에서만 불러온다.
 
-### 청크 크기 (Story 10 시점 측정)
+### 청크 크기 (2026-11-29 측정)
 
-`vite build` 출력 기준이다. 이후 Story에서 크기가 바뀌었을 수 있으므로 현재 값은 `pnpm build` 출력으로 다시 확인한다.
+`vite build` 출력 기준이다. 이후 변경으로 크기가 바뀌었을 수 있으므로 현재 값은 `pnpm build` 출력으로 다시 확인한다.
 
 | 청크               | 크기      | gzip      | 비고          |
 | ------------------ | --------- | --------- | ------------- |

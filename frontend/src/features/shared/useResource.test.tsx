@@ -1,4 +1,4 @@
-// 자원 조회 훅 테스트(스펙 3.4 조회 규칙, 구현 계획 Story 3 결과 계약).
+// 자원 조회 훅 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙' 규칙 4 결과 계약 포함).
 // 응답 시점은 테스트가 정한다: `load`가 부를 때마다 약속(deferred)을 하나 만들고, 테스트가 순서를 골라 끝낸다.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";

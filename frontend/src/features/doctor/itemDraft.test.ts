@@ -1,4 +1,4 @@
-// 추천 카드 편집 초안 순수 함수 테스트(스펙 3.6 '수정 (PATCH)'·'제출 형식', 계획 T12.1).
+// 추천 카드 편집 초안 순수 함수 테스트(`docs/specs/frontend-doctor-status.md` '수정 (PATCH)').
 // - `toItemInput`: 생성 타입 `ItemInput`의 6개 필드만 만든다(서버는 모르는 필드를 422로 거부한다).
 // - `validateDraftItem`: `backend/app/api/schemas.py`의 `ItemInput` 규칙과 같은 칸별 검사.
 // - `newItemId`: `d_` + 영숫자 8자, 카드 안 기존 ID와 겹치면 다시 뽑는다.

@@ -1,5 +1,5 @@
 // 화면 ④ 시스템 처리 상태(`/status`). 라우트에서 React.lazy로 불러온다.
-// 날짜·끼니를 고르면 그 끼니의 현재 식후 사진을 환자 순으로 보이고, 실패 사진은 재시도할 수 있다(스펙 3.8).
+// 날짜·끼니를 고르면 그 끼니의 현재 식후 사진을 환자 순으로 보이고, 실패 사진은 재시도할 수 있다(`docs/specs/frontend-doctor-status.md` '처리 상태 화면').
 import type { PhotoStatusView } from "../../api/photos";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import mealStyles from "../shared/MealScreen.module.css";

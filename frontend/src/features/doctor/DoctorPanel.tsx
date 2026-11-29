@@ -1,6 +1,6 @@
 /**
  * 화면 ③ 패널 공용 틀: 제목이 이름인 영역(region)과 조회 상태 표시(`ResourcePanel`).
- * 패널마다 따로 불러오고 따로 실패한다(스펙 3.4 규칙 3). 404 안내는 기본이 "환자를 찾을 수 없습니다"다.
+ * 패널마다 따로 불러오고 따로 실패한다(`docs/specs/frontend-doctor-status.md` '조회 규칙' 규칙 3). 404 안내는 기본이 "환자를 찾을 수 없습니다"다.
  * 배치·제목은 화면 ①②와 같은 `MealScreen.module.css`의 `.panel`·`.panelTitle`을 쓰고, 테두리·배경만 더한다.
  */
 import { useId, type ReactNode, type Ref } from "react";

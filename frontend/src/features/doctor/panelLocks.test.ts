@@ -1,4 +1,4 @@
-// 추천 카드 패널 조작 잠금 표(스펙 3.6 '확정'·'다시 만들기'·'수정', 계획 Story 13)
+// 추천 카드 패널 조작 잠금 표(`docs/specs/frontend-doctor-status.md` '패널 잠금과 포커스')
 import { cardLocks, panelMode } from "./panelLocks";
 
 const BASE = { busy: false, sheetOpen: false, editing: false, reloading: false };

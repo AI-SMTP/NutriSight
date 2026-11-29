@@ -1,5 +1,5 @@
 /**
- * 추천 항목 확정 화면 조각(스펙 3.6 '확정', 계획 T13.2). 상태는 `useConfirmItems`가 갖는다.
+ * 추천 항목 확정 화면 조각(`docs/specs/frontend-doctor-status.md` '확정'). 상태는 `useConfirmItems`가 갖는다.
  *
  * - `ItemCheckbox`: 카드 항목마다 두는 체크 상자. 체크 표시는 정리된 선택(`ConfirmControls`)으로 계산한다.
  * - `SheetItemList`: 시트 항목 목록(직접 처방 확인 시트도 쓴다).

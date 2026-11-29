@@ -1,12 +1,12 @@
 /**
- * 화면 ③ 상태 훅(스펙 3.4·3.5).
+ * 화면 ③ 상태 훅(`docs/specs/frontend-doctor-status.md` '조회 규칙'·'SSE 구독과 재조회 대상').
  *
  * - 자원 6개: 환자 목록(키 고정)과 보는 환자의 상세·추이·경고·추천 카드·처방 이력(키 = 환자 ID).
  *   순서·키 전환·실패 규칙은 `useResource`가 맡는다. 환자를 바꾸면 이전 환자의 데이터는 같은 렌더에서 지워진다.
  * - 보는 환자가 없으면(`/doctor`) 환자별 자원의 키가 `null`이라 읽지 않는다.
  * - SSE: 이벤트를 받으면 `doctorRefetchTargets`가 고른 자원만 다시 읽는다. 연결 `open`(첫 연결·재연결)마다
  *   보이는 자원 전부를 다시 읽는다(키가 `null`인 자원은 `refetch()`가 요청을 보내지 않는다).
- * - 환자 확인 여부(`patientStatus`)를 여기서 한 번 정한다. 본문은 이 값으로만 갈라진다(스펙 3.2:
+ * - 환자 확인 여부(`patientStatus`)를 여기서 한 번 정한다. 본문은 이 값으로만 갈라진다(참조 문서 '조회 규칙':
  *   목록에 없는 ID는 목록 조회가 끝난 뒤 안내한다. 목록을 읽지 못하면 확인할 수 없으므로 패널을 그린다).
  * - 추이·추천 카드 자원은 패널이 붙기 전에도 여기서 읽고 갱신한다(이후 패널은 이 값을 그린다).
  */
@@ -93,7 +93,7 @@ export function useDoctorScreen(patientId: string | null): DoctorScreen {
     onSystemEvent: (event) => {
       for (const target of doctorRefetchTargets(event, patientId)) void resources[target].refetch();
     },
-    // 첫 마운트 때는 이펙트 조회와 첫 open 재조회가 겹쳐 자원마다 GET 2건이 나간다. 스펙 3.5("open마다 보이는
+    // 첫 마운트 때는 이펙트 조회와 첫 open 재조회가 겹쳐 자원마다 GET 2건이 나간다. 참조 문서 'SSE 구독과 재조회 대상'("open마다 보이는
     // 자원 전부")대로 두며, `useResource` 번호 규칙으로 마지막 응답만 반영되므로 안전하다
     onOpen: () => {
       for (const resource of Object.values(resources)) void resource.refetch();

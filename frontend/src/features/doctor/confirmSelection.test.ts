@@ -1,4 +1,4 @@
-// 확정 선택 규칙(스펙 3.6 '확정', 계획 T13.1)
+// 확정 선택 규칙(`docs/specs/frontend-doctor-status.md` '확정')
 import { card, item } from "../../test/recommendationCard";
 import {
   bundleFrom,

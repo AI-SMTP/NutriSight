@@ -1,5 +1,5 @@
 /**
- * 추천 카드 편집 초안 항목(스펙 3.6 '수정 (PATCH)'·'제출 형식').
+ * 추천 카드 편집 초안 항목(`docs/specs/frontend-doctor-status.md` '수정 (PATCH)').
  *
  * - 초안 항목(`DraftItem`)은 입력 칸 문자열을 그대로 담는다. 기간·재평가일은 비우면 빈 문자열이다.
  * - `toItemInput`이 생성 타입 `ItemInput`의 6개 필드만 만든다. 응답 항목에만 있는 `added_by`·`evidence`는

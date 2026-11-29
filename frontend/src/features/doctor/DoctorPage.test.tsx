@@ -1,4 +1,4 @@
-// 화면 ③ 환자 선택과 요약·경고·처방 이력 패널 테스트(스펙 2 G2·G6, 3.2, 3.4, 3.5).
+// 화면 ③ 환자 선택과 요약·경고·처방 이력 패널 테스트(`docs/specs/frontend-doctor-status.md` '목표 흐름'·'라우트와 레이아웃'·'조회 규칙'·'SSE 구독과 재조회 대상').
 // 기본 MSW 핸들러와 픽스처를 쓴다. 초기 판정: NS01 판정 없음(`null`), NS03 주의, NS10 경고, 나머지 정상.
 // NS10은 추천 카드와 직접 작성 처방 한 건(`rx_fx_NS10`)이 있다.
 import { act, screen, waitFor, within } from "@testing-library/react";

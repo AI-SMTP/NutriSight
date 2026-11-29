@@ -1,4 +1,4 @@
-// 화면 ④ 실패 사진 재시도 테스트(스펙 3.8 '재시도', 3.4 규칙 4).
+// 화면 ④ 실패 사진 재시도 테스트(`docs/specs/frontend-doctor-status.md` '처리 상태 화면' > '재시도', '조회 규칙' 규칙 5).
 // 점심 NS04·NS07을 실패 사진으로 바꿔 둔다. 기본 테스트 런타임(`HOLD_STEP_DELAY_MS`)은 재시도된 사진을
 // `queued`에서 멈춰 둔다.
 import { screen, waitFor, within } from "@testing-library/react";

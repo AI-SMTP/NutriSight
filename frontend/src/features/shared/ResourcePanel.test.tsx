@@ -1,4 +1,4 @@
-// 패널 공용 조회 상태 표시 테스트(스펙 3.4 규칙 3): 로딩·404·연결 실패(다시 시도)·재조회 실패(데이터 유지 + 다시 시도).
+// 패널 공용 조회 상태 표시 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙' 규칙 3): 로딩·404·연결 실패(다시 시도)·재조회 실패(데이터 유지 + 다시 시도).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

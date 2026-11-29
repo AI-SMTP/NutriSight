@@ -1,5 +1,5 @@
 /**
- * 패널 공용 조회 상태 표시(스펙 3.4 규칙 3). `useResource`의 상태에 따라 하나를 보인다.
+ * 패널 공용 조회 상태 표시(`docs/specs/frontend-doctor-status.md` '조회 규칙' 규칙 3). `useResource`의 상태에 따라 하나를 보인다.
  *
  * - `loading`: 불러오는 중 안내
  * - `not_found`: 패널이 넘긴 안내(없으면 기본 안내)

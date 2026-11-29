@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { expectTouchTarget, openWithFreshMock, TRAY_IMAGE } from "./helpers";
 
-// 화면 ③ 의사·화면 ④ 처리 상태 모의 E2E(스펙 3.9 '모의 E2E').
+// 화면 ③ 의사·화면 ④ 처리 상태 모의 E2E(`docs/specs/frontend-doctor-status.md` '모의 E2E').
 // 모의 상태는 페이지 메모리에 있어 문서를 다시 불러오면 초기화된다. 그래서 각 테스트는 처음 한 번만
 // `openWithFreshMock`으로 들어가 `reset()`하고, 이후 이동은 상단 "NutriSight" → 역할 선택 링크와
 // 환자 목록 링크로만 한다. 끼니는 시각 규칙에 기대지 않고 화면 ②·④에서 시연일 점심을 명시적으로 고른다.

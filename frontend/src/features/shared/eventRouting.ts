@@ -1,10 +1,10 @@
 /**
- * 시스템 이벤트 → 재조회 대상 순수 함수(스펙 3.5 표).
+ * 시스템 이벤트 → 재조회 대상 순수 함수(`docs/specs/frontend-doctor-status.md` 'SSE 구독과 재조회 대상' 표).
  *
  * - 이벤트 이름마다 반드시 한 줄이 있도록 이벤트 이름 전체를 키로 갖는 표(`{ [N in SystemEventName]: … }`,
  *   `Record<SystemEventName, …>`에 이벤트별 데이터 타입을 붙인 형태)로 둔다. 이름을 하나 빼면 타입 검사가 실패한다.
  * - 연결 `open`은 이벤트가 아니므로 여기서 다루지 않는다. 각 화면 훅이 보이는 자원 전부를 다시 읽는다.
- * - 스펙 3.1은 `features/doctor/`에 두지만 화면 ④도 같은 표를 쓰므로 `features/shared/`에 둔다 (제안).
+ * - 화면 ③④가 같은 표를 쓰므로 `features/shared/`에 둔다 (제안).
  */
 import { mealPlanId, type Meal } from "../../api/provisional";
 import type { SystemEvent, SystemEventDataMap, SystemEventName } from "../../api/systemEvents";

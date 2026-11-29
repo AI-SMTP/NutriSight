@@ -1,5 +1,5 @@
 /**
- * 화면 ③ 환자 목록(스펙 3.2·3.4). 행은 이름·병실·경고 배지(`none` 정상 / `caution` 주의 / `warning` 경고 /
+ * 화면 ③ 환자 목록(`docs/specs/frontend-doctor-status.md` '라우트와 레이아웃'·'조회 규칙'). 행은 이름·병실·경고 배지(`none` 정상 / `caution` 주의 / `warning` 경고 /
  * `null` 판정 없음)이고, 환자별 주소(`doctorPatientPath`)로 가는 링크다. 고른 환자는 `aria-current="page"`다.
  *
  * 영역 이름 "환자 목록"은 `/doctor`와 `/doctor/:patientId` 사이를 오가도 같은 노드로 남는다

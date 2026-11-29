@@ -1,4 +1,4 @@
-// 화면 ③ 직접 처방 테스트 도우미(스펙 3.6 '직접 처방', 계획 Story 14). 환자는 카드와 처방 이력이 없는 NS03이다.
+// 화면 ③ 직접 처방 테스트 도우미(`docs/specs/frontend-doctor-status.md` '직접 처방'). 환자는 카드와 처방 이력이 없는 NS03이다.
 // - 직접 처방은 이름 있는 영역 "직접 처방" 안에 있다. 편집기는 그 안의 form("직접 처방 편집")이고, 항목은
 //   묶음(group) "항목 N"으로 찾는다. 확인 시트는 대화상자(dialog)이고 `confirmItems.ts`의 `dialog`·`sheetButton`을 쓴다.
 // - 처방 이력 GET과 직접 처방 POST는 같은 경로 패턴(`DIRECT_PATH`)이다. GET 보류는 `holdGet(DIRECT_PATH)`.

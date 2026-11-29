@@ -1,4 +1,4 @@
-// 화면 ③ 섭취 추이 패널 테스트(스펙 3.4 '섭취 추이', 계획 Story 10 T10.3·T10.5).
+// 화면 ③ 섭취 추이 패널 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙'의 섭취 추이).
 // 차트 SVG는 jsdom에서 크기가 없어 자세히 검사하지 않는다. 같은 값의 표와 차트 데이터(`toTrendRows`)를 검사한다.
 import { waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";

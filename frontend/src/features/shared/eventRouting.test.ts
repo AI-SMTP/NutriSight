@@ -1,4 +1,4 @@
-// 이벤트 → 재조회 대상 테스트(스펙 3.5 표). 이벤트 6종 × 화면 ③(보는 환자 일치·불일치·환자 없음)과
+// 이벤트 → 재조회 대상 테스트(`docs/specs/frontend-doctor-status.md` 'SSE 구독과 재조회 대상' 표). 이벤트 6종 × 화면 ③(보는 환자 일치·불일치·환자 없음)과
 // 화면 ④(계획 ID·날짜 일치·불일치)를 표 하나씩으로 검사한다.
 import { mealPlanId } from "../../api/provisional";
 import type { SystemEvent } from "../../api/systemEvents";

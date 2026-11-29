@@ -1,4 +1,4 @@
-// 화면 ④ 문구 표와 오류 해석(스펙 3.8, 시스템 구조 4절 "화면 ④ 표시").
+// 화면 ④ 문구 표와 오류 해석(`docs/specs/frontend-doctor-status.md` '처리 상태 화면', 시스템 구조 4절 "화면 ④ 표시").
 import type { PhotoOutcome, PhotoStage, PhotoStatus } from "../../api/provisional";
 import {
   OUTCOME_LABELS,

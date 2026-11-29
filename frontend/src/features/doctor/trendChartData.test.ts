@@ -1,4 +1,4 @@
-// 섭취 추이 차트·표 데이터 변환(`toTrendRows`) 테스트(계획 Story 10 T10.2·T10.5).
+// 섭취 추이 차트·표 데이터 변환(`toTrendRows`) 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙'의 섭취 추이).
 // API의 `days`는 발주가 있는 날만 담고, `prescriptions`는 발주와 관계없이 기간 안 처방 확정 시점을 담는다.
 import { trendDay as day, trendOf as trend } from "../../test/intakeTrend";
 import { prescriptionDates, toTrendRows, type TrendRow } from "./trendChartData";

@@ -1,5 +1,5 @@
 /**
- * 화면 ④ 상태·단계·결과 문구와 오류 해석(스펙 3.8).
+ * 화면 ④ 상태·단계·결과 문구와 오류 해석(`docs/specs/frontend-doctor-status.md` '처리 상태 화면').
  *
  * - 상태 문구: `docs/system-architecture.md` 4절 표의 "화면 ④ 표시" 열.
  * - 오류(`error`)는 `<단계>: <사유>` 형태다(예: `intake: VLM timeout`). 첫 `:` 앞이 단계 이름 4종 중 하나면

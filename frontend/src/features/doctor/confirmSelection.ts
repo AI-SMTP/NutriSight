@@ -1,5 +1,5 @@
 /**
- * 추천 항목 확정 선택 규칙(스펙 3.6 '확정', 계획 T13.1). 순수 함수만 둔다.
+ * 추천 항목 확정 선택 규칙(`docs/specs/frontend-doctor-status.md` '확정'). 순수 함수만 둔다.
  *
  * - 선택은 카드 ID와 함께 보관한다(`Selection`). 화면은 저장한 선택을 그대로 쓰지 않고, 시트를 열기 전 렌더마다
  *   `effectiveSelection(저장한 선택, 현재 카드)`로 정리한 값을 체크 표시·버튼 활성·확정 묶음에 쓴다.
@@ -54,7 +54,7 @@ export function effectiveSelection(selection: Selection | null, card: Recommenda
 
 /**
  * 항목 하나의 선택을 뒤집는다(정리된 선택 기준). 이미 100개를 골랐으면 101개째는 막고 받은 선택을 그대로 돌려준다.
- * 계획 T13.1의 "막고 안내를 돌려준다"는 정적 안내로 충족한다. 101개째를 고를 수 있는 카드는 항목이 101개 이상이라
+ * 막을 때의 안내는 정적 안내로 충족한다. 101개째를 고를 수 있는 카드는 항목이 101개 이상이라
  * `isOverLimit`이 늘 참이므로 막을 때도 같은 안내가 보인다
  */
 export function toggle(selection: Selection, itemId: string): Selection {

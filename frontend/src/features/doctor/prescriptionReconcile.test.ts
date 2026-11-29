@@ -1,4 +1,4 @@
-// 직접 처방 제출 묶음 대조(스펙 3.6 '직접 처방'의 응답을 받지 못한 경우 2번, 계획 T14.1).
+// 직접 처방 제출 묶음 대조(`docs/specs/frontend-doctor-status.md` '직접 처방'의 응답을 받지 못한 경우 2번).
 import { makeDirectPrescription as direct } from "../../test/directPrescription";
 import { matchesSubmission } from "./prescriptionReconcile";
 

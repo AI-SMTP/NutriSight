@@ -1,7 +1,7 @@
 /**
- * 화면 ③ 값 → 한국어 이름 표(스펙 3.4·3.6).
+ * 화면 ③ 값 → 한국어 이름 표(`docs/specs/frontend-doctor-status.md` '조회 규칙'·'추천 카드 조작').
  *
- * - 경고 수준·처방 유형 7종·`added_by` 배지는 스펙 3.4·3.6의 이름(제안)이다.
+ * - 경고 수준·처방 유형 7종·`added_by` 배지는 참조 문서 '조회 규칙'·'추천 카드 조작'의 이름(제안)이다.
  * - 영양소·성별·목표 출처·신장 상태·평가 종류 이름은 구현 중 정한 제안이다. 평가 종류는
  *   `docs/data-model.md`의 `patient_assessments.kind` 값을 따른다.
  * - 서버가 문자열로만 주는 값(신장 상태·평가 종류)은 표에 없으면 원문을 그대로 보인다(`labelOf`).
@@ -56,7 +56,7 @@ export const SEX_LABELS: Readonly<Record<PatientDetail["sex"], string>> = {
   male: "남성",
 };
 
-/** 처방 항목 유형 7종 이름(스펙 3.6 표, 제안) */
+/** 처방 항목 유형 7종 이름(참조 문서 '추천 카드 조작' > '표시', 제안) */
 export const PRESCRIPTION_TYPE_LABELS: Readonly<Record<PrescriptionType, string>> = {
   food_fortification: "식사 강화",
   ons: "경구영양보충",
@@ -67,7 +67,7 @@ export const PRESCRIPTION_TYPE_LABELS: Readonly<Record<PrescriptionType, string>
   other: "기타",
 };
 
-/** 항목을 더한 주체·카드를 고친 주체 배지 3종(스펙 3.6). `chat`은 카드 수정 주체에만 온다 */
+/** 항목을 더한 주체·카드를 고친 주체 배지 3종(참조 문서 '추천 카드 조작'). `chat`은 카드 수정 주체에만 온다 */
 export const ACTOR_LABELS: Readonly<Record<AddedBy | ModifiedBy, string>> = {
   agent: "AI 제안",
   doctor: "의사",

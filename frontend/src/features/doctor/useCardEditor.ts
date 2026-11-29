@@ -1,5 +1,5 @@
 /**
- * 추천 카드 편집 상태 기계(스펙 3.6 '수정 (PATCH)'·'오류'·'stale 뒤 다시 저장', 계획 T12.3).
+ * 추천 카드 편집 상태 기계(`docs/specs/frontend-doctor-status.md` '수정 (PATCH)'·'오류'·'stale 뒤 다시 저장').
  * `RecommendationPanel`(키 = 환자 ID)이 보유한다. 환자를 바꾸면 패널과 함께 사라진다.
  *
  * 편집 세션:
@@ -15,7 +15,7 @@
  * - 저장할 때 그 시점의 세션 번호를 잡아 응답 처리까지 넘긴다. 중복 제출 방지는 세션별(`savingSessionId`)이다.
  * - 현재 세션의 응답: 성공 → 편집을 끝내고 카드 `refetch()`. 409 → 충돌 재조회. 그 밖 → 오류 표의 안내(404는 카드 재조회).
  * - 이전 세션의 응답: 성공 → 카드 `refetch()`만(원본 표시 갱신). 실패 → 아무것도 하지 않는다.
- * - 응답 본문으로 화면을 바꾸지 않는다(스펙 3.4 규칙 4).
+ * - 응답 본문으로 화면을 바꾸지 않는다(참조 문서 '조회 규칙' 규칙 5).
  *
  * 충돌 재조회(카드 조회 함수를 따로 부르지 않는다):
  * - `reloading`으로 두고 고정 사본을 비운 뒤 카드 자원의 `refetch()`를 부르고, 돌려받은 `FetchResult`로만 판정한다.
@@ -119,7 +119,7 @@ function applyReload(
   return { ...session, phase: "closed", pinned: null };
 }
 
-/** 저장 실패 안내(스펙 3.6 오류 표의 PATCH 행) */
+/** 저장 실패 안내(참조 문서 '오류' 표의 PATCH 행) */
 function failureNotice(error: ApiError): string {
   if (error.kind !== "conflict") return writeErrorMessage(error.kind);
   return error.reason === "not_editable" ? E.notEditable : E.stale;

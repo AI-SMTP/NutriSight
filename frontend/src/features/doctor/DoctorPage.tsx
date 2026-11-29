@@ -1,5 +1,5 @@
 // 화면 ③ 환자별 대시보드(`/doctor`, `/doctor/:patientId`). 라우트에서 React.lazy로 불러온다.
-// 고른 환자는 URL에만 둔다(스펙 3.2). 레이아웃은 1024px 이상에서 왼쪽 환자 목록 / 가운데 패널 /
+// 고른 환자는 URL에만 둔다(`docs/specs/frontend-doctor-status.md` '라우트와 레이아웃'). 레이아웃은 1024px 이상에서 왼쪽 환자 목록 / 가운데 패널 /
 // 오른쪽 "대화 (준비 중)" 빈 칸의 3열이고, 그 미만은 위아래로 쌓는다.
 import { useParams } from "react-router";
 

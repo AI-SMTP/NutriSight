@@ -1,4 +1,4 @@
-// 화면 ④ 시스템 처리 상태 테스트(스펙 3.4·3.5·3.8, 시스템 구조 4절 "화면 ④ 표시").
+// 화면 ④ 시스템 처리 상태 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙'·'SSE 구독과 재조회 대상'·'처리 상태 화면', 시스템 구조 4절 "화면 ④ 표시").
 // 기본 MSW 핸들러와 픽스처를 쓴다. 점심: NS02·NS07·NS10 완료, NS04 분석 중(섭취 추정), NS05 판단 불가,
 // NS09 대기 중, NS06은 전량 거부라 사진 없음. 저녁: 사진 없음(기준 사진도 없음).
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";

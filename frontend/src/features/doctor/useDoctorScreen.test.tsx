@@ -1,4 +1,4 @@
-// 화면 ③ 상태 훅 테스트(스펙 3.4·3.5): 자원 6개와 SSE 재조회.
+// 화면 ③ 상태 훅 테스트(`docs/specs/frontend-doctor-status.md` '조회 규칙'·'SSE 구독과 재조회 대상'): 자원 6개와 SSE 재조회.
 // 추이·추천 카드는 훅 값으로 확인하고(화면 표시는 IntakeTrend·RecommendationCard 테스트), 나머지는 같은 훅 값을 그린 화면으로 확인한다.
 import { act, render, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";

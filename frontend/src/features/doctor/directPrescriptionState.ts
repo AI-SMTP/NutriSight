@@ -1,5 +1,5 @@
 /**
- * 직접 처방 편집기 상태 기계(스펙 3.6 '직접 처방', 계획 T14.2·T14.3). 순수 함수만 둔다. 훅은 `useDirectPrescription.ts`.
+ * 직접 처방 편집기 상태 기계(`docs/specs/frontend-doctor-status.md` '직접 처방'). 순수 함수만 둔다. 훅은 `useDirectPrescription.ts`.
  *
  * 단계(`phase`):
  * - `closed`: 편집기가 닫힘(처음, 201 뒤). `saved`: 응답 유실 뒤 저장 확인으로 닫힘("처방이 저장되어 있었습니다")

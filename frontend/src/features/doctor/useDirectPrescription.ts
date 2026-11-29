@@ -1,5 +1,5 @@
 /**
- * 직접 처방 편집기 훅(스펙 3.6 '직접 처방', 계획 T14.2·T14.3). `PatientPanels`(키 = 환자 ID) 안의 `DirectPrescription`이
+ * 직접 처방 편집기 훅(`docs/specs/frontend-doctor-status.md` '직접 처방'). `PatientPanels`(키 = 환자 ID) 안의 `DirectPrescription`이
  * 보유한다. 환자를 바꾸거나 화면을 떠나면 확인 상태도 함께 사라진다. 상태 기계는 `directPrescriptionState.ts`이고, 이 훅은
  * 전이 함수를 부르고 요청을 보내는 일만 한다.
  *
@@ -133,7 +133,7 @@ function useSubmitFlow(
 
   const onSuccess = () => {
     apply(submitSucceeded);
-    // SSE가 붙어 있으면 `prescription.confirmed` 재조회와 겹친다. 스펙 3.6(SSE와 무관하게 직접 재조회)대로 둔 중복이다
+    // SSE가 붙어 있으면 `prescription.confirmed` 재조회와 겹친다. 참조 문서 '직접 처방'(SSE와 무관하게 직접 재조회)대로 둔 중복이다
     void refetch();
     refetchTrend();
   };
