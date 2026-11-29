@@ -25,6 +25,7 @@
     "check:bundle:mock": "node scripts/hash-dir.mjs dist > .build-report/dist.before.sha256 && VITE_API_MOCK=1 vite build --outDir .build-report/dist-mock --emptyOutDir && node scripts/check-bundle.mjs --report .build-report/modules.mock.json --expect-mock && node scripts/hash-dir.mjs dist > .build-report/dist.after.sha256 && node scripts/compare-files.mjs .build-report/dist.before.sha256 .build-report/dist.after.sha256"
   },
   "dependencies": {
+    "eventsource-parser": "4.1.3",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
