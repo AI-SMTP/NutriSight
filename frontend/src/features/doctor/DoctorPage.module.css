@@ -131,6 +131,15 @@
   gap: 8px;
 }
 
+/* 카드 맨 위 머리 줄: 왼쪽 마지막 수정 주체·시각. space-between은 오른쪽에 둘 요소 자리다 */
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .itemTitle {
   margin: 0;
   color: var(--color-text);
@@ -176,6 +185,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* "확정" 옆 선택 개수(버튼 밖 글자) */
+.selectedCount {
+  align-self: center;
+  color: var(--color-text-muted);
 }
 
 /* 추천 카드 편집기 */

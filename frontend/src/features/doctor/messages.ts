@@ -149,6 +149,8 @@ export const CONFIRM_MESSAGES = {
   sheetTitle: "선택한 항목을 확정할까요?",
   sheetMessage: "아래 항목으로 처방을 확정합니다. 확정하면 이 추천 카드는 닫힙니다.",
   sheetItems: "확정할 항목",
+  /** 버튼 줄 "확정" 옆 선택 개수(제안, 시각 정리 예외). 버튼 이름에 넣지 않는다 */
+  selectedCount: (n: number) => `${n}개 선택`,
 } as const;
 
 /** 확정 실패 안내(참조 문서 '오류' 표). 409(`stale`·`not_editable`)는 확정 409 안내, 그 밖은 쓰기 공통 안내 */

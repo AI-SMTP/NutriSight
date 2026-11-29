@@ -3,7 +3,8 @@
  *
  * - 없음(`null`): "추천 카드가 없습니다" + "추천 만들기"
  * - `failed`: "추천 생성에 실패했습니다" + "다시 만들기"
- * - `active`: 항목 목록(항목마다 확정 체크 상자, 유형은 유형별 색 칩), "확인할 점" 카드에 묶은 주의 문구, 마지막 수정 주체·시각 + "수정"·"확정"·"다시 만들기".
+ * - `active`: 머리 줄(마지막 수정 주체·시각), 항목 목록(항목마다 확정 체크 상자, 유형은 유형별 색 칩), "확인할 점" 카드에 묶은
+ *   주의 문구, 버튼 줄("확정"(주 버튼)·"n개 선택"·"수정"·"다시 만들기"). "n개 선택"은 버튼 밖 글자라 "확정" 이름은 그대로다.
  * - 조작 잠금은 패널이 잠금 표로 정해 넘긴다(`locks`). 편집기·확인 시트는 `RecommendationPanel`이 카드 표시와 따로 그린다.
  * - "확정"은 잠금과 별도로 정리된 선택이 1~100개일 때만 열린다. 항목이 100개를 넘으면 상한 안내를 보인다.
  * - 카드 조회 경로는 열린 카드(`active`·`failed`)만 돌려준다. 그 밖의 상태가 오면 카드 없음으로 본다 (제안).
@@ -103,6 +104,12 @@ function CardItem({ item, select }: { item: RecommendationItem; select?: ItemSel
 export function ActiveCard({ card, select }: { card: Recommendation; select?: ItemSelect }) {
   return (
     <>
+      <div className={styles.cardHead}>
+        <p className={styles.itemMeta}>
+          {`${M.lastModified} ${ACTOR_LABELS[card.last_modified_by]} · `}
+          <time dateTime={card.updated_at}>{formatStamp(card.updated_at)}</time>
+        </p>
+      </div>
       <ul aria-label={M.itemList} className={styles.plainList}>
         {card.items.map((item) => (
           <CardItem key={item.item_id} item={item} select={select} />
@@ -118,10 +125,6 @@ export function ActiveCard({ card, select }: { card: Recommendation; select?: It
           </ul>
         </div>
       )}
-      <p className={styles.itemMeta}>
-        {`${M.lastModified} ${ACTOR_LABELS[card.last_modified_by]} · `}
-        <time dateTime={card.updated_at}>{formatStamp(card.updated_at)}</time>
-      </p>
     </>
   );
 }
@@ -132,7 +135,7 @@ interface ActiveBodyProps extends Omit<RecommendationCardProps, "card" | "confir
   regenerateButton: ReactNode;
 }
 
-/** `active` 카드: 항목(체크 상자)·상한 안내·"수정"·"확정"·"다시 만들기" */
+/** `active` 카드: 항목(체크 상자)·상한 안내·버튼 줄("확정"·"n개 선택"·"수정"·"다시 만들기") */
 function ActiveBody({
   card,
   controls,
@@ -150,11 +153,17 @@ function ActiveBody({
         </p>
       )}
       <div className={styles.actions}>
-        <Button ref={editButtonRef} disabled={locks.edit} onClick={() => onEdit(card)}>
-          {E.edit}
-        </Button>
         <Button disabled={locks.confirm || !controls.canOpen} onClick={controls.onOpen}>
           {C.confirm}
+        </Button>
+        <span className={styles.selectedCount}>{C.selectedCount(controls.selectedCount)}</span>
+        <Button
+          ref={editButtonRef}
+          variant="secondary"
+          disabled={locks.edit}
+          onClick={() => onEdit(card)}
+        >
+          {E.edit}
         </Button>
         {regenerateButton}
       </div>
