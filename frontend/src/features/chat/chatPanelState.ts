@@ -10,7 +10,7 @@
  *   열기 반영·404 처리·자원 상태 표시에 쓰지 않는다(메모 4).
  */
 import type { Thread, ThreadMessages } from "../../api/threads";
-import type { Resource } from "../shared/useResource";
+import type { Resource, ResourceView } from "../shared/useResource";
 import {
   applyBaseConfirmation,
   canSendWithBase,
@@ -161,6 +161,21 @@ export function applyOpen(state: PanelState, messages: MessagesInput): PanelStat
   };
 }
 
+/**
+ * 고른 스레드 기록의 화면 상태. `hidden`은 기록 영역을 그리지 않는다: 고른 스레드가 없거나(목록 읽기 전) 메시지
+ * 조회가 404일 때다(404 안내와 다시 고르기는 패널 안내가 맡는다). 빈 대화·첫 질문용 선택·열기 반영 뒤는 `ready`다.
+ */
+export type MessagesView = Exclude<ResourceView, "not_found"> | "hidden";
+
+export function messagesViewOf(
+  state: PanelState,
+  messages: Pick<Resource<ThreadMessages>, "view">,
+): MessagesView {
+  if (state.selection.kind === "none") return "hidden";
+  if (isOpened(state)) return "ready";
+  return messages.view === "not_found" ? "hidden" : messages.view;
+}
+
 /** 앞뒤 공백을 뗀 길이가 1~2,000자인가 */
 export function isValidQuestion(text: string): boolean {
   const length = text.trim().length;
@@ -182,9 +197,12 @@ export function isSendable(
   return !turns.snapshot.running && recovery === "idle" && canSendWithBase(turns.receiptBase);
 }
 
-/** 막기 안내의 종류. `busy`는 "이전 질문에 답하는 중입니다", `timedOut`은 복구 상한 안내다 */
-export function blockKind(state: PanelState, recovery: RecoveryStatus): "busy" | "timedOut" | null {
-  if (recovery === "timed_out") return "timedOut";
+/**
+ * 막기 안내의 종류. `busy`는 "이전 질문에 답하는 중입니다"다. 복구 상한 뒤(`timed_out`)에는 막기 안내를 두지 않는다
+ * (상한 안내와 "다시 확인"은 화면이 `recoveryStatus`로 보인다).
+ */
+export function blockKind(state: PanelState, recovery: RecoveryStatus): "busy" | null {
+  if (recovery === "timed_out") return null;
   if (recovery === "polling" || recovery === "retrying") {
     const confirming =
       state.recoveryReason === "after_error" || state.recoveryReason === "after_conflict";

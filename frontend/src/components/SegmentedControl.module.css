@@ -5,15 +5,7 @@
   min-width: 0;
 }
 
-/* 화면에는 숨기고 보조 기술에는 묶음 이름으로 읽힌다. */
-.legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* 범례(legend)는 전역 `.visually-hidden`으로 화면에서 숨기고 보조 기술에는 묶음 이름으로 읽힌다. */
 
 .options {
   display: flex;

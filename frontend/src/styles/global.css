@@ -34,3 +34,13 @@ input,
 select {
   font: inherit;
 }
+
+/* 화면에 보이지 않고 보조 기술에만 읽히는 요소(상태 알림·입력 이름표·범례). 포커스·키보드 조작은 그대로 받는다 */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

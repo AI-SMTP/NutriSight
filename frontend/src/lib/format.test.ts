@@ -1,4 +1,4 @@
-import { formatBytes, formatClock } from "./format";
+import { formatBytes, formatClock, formatStamp } from "./format";
 
 describe("formatBytes", () => {
   it.each([
@@ -33,5 +33,14 @@ describe("formatClock", () => {
 
   it.each(["", "not-a-date"])("해석할 수 없는 값 '%s'는 '--:--'다", (value) => {
     expect(formatClock(value)).toBe("--:--");
+  });
+});
+
+describe("formatStamp", () => {
+  it.each([
+    ["2026-11-20T09:05:01.000000", "2026-11-20 09:05"],
+    ["2026-11-20T23:59", "2026-11-20 23:59"],
+  ])("%s → %s(서버 문자열의 날짜·시각 그대로)", (iso, expected) => {
+    expect(formatStamp(iso)).toBe(expected);
   });
 });

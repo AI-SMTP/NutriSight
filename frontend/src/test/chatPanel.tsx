@@ -1,6 +1,6 @@
 // 대화 패널 상태 훅(useChatPanel) 테스트 공용 도우미: 모의 스레드와 공용 상수, 요청 수 세기, 프레임 스케줄러, 훅 렌더,
-// 붙잡는 질문 스트림·스레드 생성, 차례대로 응답하는 메시지 조회, 가짜 타이머 진행.
-import { act, render, renderHook, waitFor } from "@testing-library/react";
+// 붙잡는 질문 스트림·스레드 생성, 차례대로 응답하는 메시지 조회, 가짜 타이머 진행, 화면(ChatPanel) 렌더와 찾기.
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Profiler, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -17,6 +17,7 @@ import { frameOf, openEventStream } from "../mocks/chatHandlers";
 import { errorResponse } from "../mocks/errorHandlers";
 import { server } from "../mocks/server";
 import { mockState } from "../mocks/state";
+import { ChatPanel as ChatPanelScreen } from "../features/chat/ChatPanel";
 import { CHAT_NOTICES } from "../features/chat/messages";
 import { assistantMessage, userMessage } from "./chat";
 import { deferred, type Deferred } from "./deferred";
@@ -432,4 +433,60 @@ export async function until(check: () => boolean): Promise<void> {
     },
     { interval: 5 },
   );
+}
+
+// ── 화면(ChatPanel) ───────────────────────────────────────────────────────
+
+/** 대화 패널 화면을 그린다(기본 환자, 기본 프레임 스케줄러) */
+export function renderPanelScreen() {
+  const onCardUpdated = vi.fn();
+  render(<ChatPanelScreen patientId={PATIENT} onCardUpdated={onCardUpdated} />);
+  return { onCardUpdated };
+}
+
+/** A(기록 `A_RECORD`)만 둔 패널을 그리고 그 기록이 보일 때까지 기다린다 */
+export async function openThreadA() {
+  seedThreads([{ id: A, messages: A_RECORD }]);
+  const view = renderPanelScreen();
+  await screen.findByText("a1");
+  return view;
+}
+
+export function questionInput(): HTMLTextAreaElement {
+  return screen.getByRole("textbox", { name: "질문" });
+}
+
+export function sendButton(): HTMLElement {
+  return screen.getByRole("button", { name: "보내기" });
+}
+
+export function statusRegion(): HTMLElement {
+  return screen.getByRole("status");
+}
+
+/** 글자를 담은 말풍선 요소 */
+export function bubble(text: string): HTMLElement {
+  const element = screen.getByText(text).closest<HTMLElement>("[data-role]");
+  if (element === null) throw new Error(`"${text}" 말풍선이 없다`);
+  return element;
+}
+
+/** 도구 이름을 담은 도구 줄 요소 */
+export function toolLine(label: string): HTMLElement {
+  const element = screen.getByText(label).closest<HTMLElement>("[data-tool-status]");
+  if (element === null) throw new Error(`"${label}" 도구 줄이 없다`);
+  return element;
+}
+
+/** 목록 안 말풍선의 [역할, 글자] 쌍(문서 순서) */
+export function bubblePairs(): [string | undefined, string | null][] {
+  return [...screen.getByRole("log").querySelectorAll<HTMLElement>("[data-role]")].map((el) => [
+    el.dataset.role,
+    el.textContent,
+  ]);
+}
+
+/** `first`가 문서 순서에서 `second`보다 앞에 있다 */
+export function expectBefore(first: Node, second: Node): void {
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 }

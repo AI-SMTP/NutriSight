@@ -273,7 +273,8 @@ describe("409 뒤 실행 상태 확인(409 모드)", () => {
       await until(() => view.panel().recoveryStatus === "retrying");
       await advance(150_000);
       await until(() => view.panel().recoveryStatus === "timed_out");
-      expect(view.panel().blockNotice).toBe(CHAT_BLOCK.timedOut);
+      // 상한 안내는 화면이 recoveryStatus로 보이고, 막기 안내는 비운다
+      expect(view.panel().blockNotice).toBeNull();
       expect(view.panel().liveStatus).toBeNull();
       expect(view.panel().canSend).toBe(false);
       return view;

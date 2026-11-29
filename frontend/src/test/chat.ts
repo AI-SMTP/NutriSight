@@ -1,7 +1,7 @@
-// 대화 패널 테스트 공용 도우미: 스트림 진행 이벤트·종료 결과·메시지 응답 만들기.
+// 대화 패널 테스트 공용 도우미: 스트림 진행 이벤트·종료 결과·메시지 응답·로컬 턴(화면 테스트용) 만들기.
 import type { ChatStreamResult } from "../api/chatEvents";
 import type { ThreadMessage, ThreadMessages } from "../api/threads";
-import type { ProgressEvent } from "../features/chat/chatReducer";
+import type { LocalTurn, ProgressEvent, ToolPart } from "../features/chat/chatReducer";
 
 export function token(text: string): ProgressEvent {
   return { name: "token", data: { text } };
@@ -43,4 +43,21 @@ export function threadMessages(
   patientId = "P001",
 ): ThreadMessages {
   return { thread_id: threadId, patient_id: patientId, running, messages: [...messages] };
+}
+
+/** 로컬 턴의 tool 부분. 기본은 실행 중인 `get_intake_summary` */
+export function tool(overrides: Partial<ToolPart> = {}): ToolPart {
+  return {
+    kind: "tool",
+    call_id: "c1",
+    tool: "get_intake_summary",
+    status: "running",
+    cardUpdated: false,
+    ...overrides,
+  };
+}
+
+/** 로컬 턴. 기본은 부분이 없는 `streaming` 턴 */
+export function turn(overrides: Partial<LocalTurn> = {}): LocalTurn {
+  return { question: "질문", parts: [], phase: "streaming", ...overrides };
 }

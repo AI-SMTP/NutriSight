@@ -47,6 +47,16 @@ describe("ResourcePanel", () => {
     expect(screen.getByText(RESOURCE_MESSAGES.notFound)).toBeInTheDocument();
   });
 
+  it("hideNotFound면 not_found에 아무것도 그리지 않는다(안내는 바깥이 맡는다)", () => {
+    const { container } = render(
+      <ResourcePanel resource={state({ view: "not_found" })} hideNotFound>
+        {(data) => <p>데이터: {data ?? "없음"}</p>}
+      </ResourcePanel>,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("ready면 데이터(성공한 null 포함)를 그린다", () => {
     renderPanel(state({ view: "ready", data: null }));
     expect(screen.getByText("데이터: 없음")).toBeInTheDocument();

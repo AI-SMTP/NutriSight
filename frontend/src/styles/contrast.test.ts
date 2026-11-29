@@ -83,6 +83,11 @@ const PAIRS: [string, string, string][] = [
   ["주색 진하게 / 주색 옅게", "color-primary-strong", "color-primary-soft"],
   ["위험 글자 / 위험 배경", "color-danger", "color-danger-soft"],
   ["보조 글자 / 보조 배경", "color-accent", "color-accent-soft"],
+  // 대화 패널(③): 질문·답변 말풍선, 말풍선 밖의 도구 줄·오류 문장
+  ["대화 질문 글자 / 질문 말풍선", "color-chat-question-text", "color-chat-question-bg"],
+  ["대화 답변 글자 / 답변 말풍선", "color-chat-answer-text", "color-chat-answer-bg"],
+  ["대화 도구 줄 글자 / 표면", "color-chat-tool-text", "color-surface"],
+  ["대화 오류 글자 / 오류 배경", "color-chat-error-text", "color-chat-error-bg"],
   ...badgePairs(badgeCss),
 ];
 

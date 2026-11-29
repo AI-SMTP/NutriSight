@@ -22,18 +22,18 @@ import {
   type ThreadMessage,
   type ThreadMessages,
 } from "../../api/threads";
-import { useResource, type Resource, type ResourceView } from "../shared/useResource";
+import { useResource, type Resource } from "../shared/useResource";
 import {
   applyOpen,
   autoSelect,
   blockKind,
   initialPanelState,
-  isOpened,
   isSendable,
   isValidQuestion,
   liveKind,
+  messagesViewOf,
   selectedThreadId,
-  type PanelState,
+  type MessagesView,
   type PanelStore,
 } from "./chatPanelState";
 import type { LocalTurn } from "./chatReducer";
@@ -67,8 +67,11 @@ export interface ChatPanel {
   selectedThreadId: string | null;
   /** 빈 대화(스레드 없음, 첫 질문 때 만든다) */
   isEmptyThread: boolean;
-  /** 고른 스레드 기록의 조회 상태. 빈 대화·첫 질문용 선택·열기 반영 뒤는 `ready` */
-  messagesView: ResourceView;
+  /**
+   * 고른 스레드 기록의 화면 상태. 빈 대화·첫 질문용 선택·열기 반영 뒤는 `ready`, 고른 스레드가 없거나 메시지 404면
+   * `hidden`(기록 영역을 그리지 않는다)
+   */
+  messagesView: MessagesView;
   /** 서버 기록(마지막으로 반영한 응답) */
   messages: readonly ThreadMessage[];
   /** 서버 스냅샷의 실행 중 여부 */
@@ -88,7 +91,7 @@ export interface ChatPanel {
   selectThread: (threadId: string) => void;
   /** 오류·수신 판별 안내(스펙 3.6) */
   notice: string | null;
-  /** 보내기를 막는 이유("이전 질문에 답하는 중입니다"·복구 상한 안내) */
+  /** 보내기를 막는 이유("이전 질문에 답하는 중입니다"). 복구 상한 뒤에는 `null`이고 화면이 `recoveryStatus`로 상한 안내를 보인다 */
   blockNotice: string | null;
   /** 상태 영역(`role="status"`) 문구 */
   liveStatus: string | null;
@@ -104,13 +107,6 @@ function useStableResource<T>(resource: Resource<T>): Resource<T> {
     () => ({ data, view, refreshError, dataSeq, lastSentSeq, refetch }),
     [data, view, refreshError, dataSeq, lastSentSeq, refetch],
   );
-}
-
-function messagesViewOf(state: PanelState, messages: Resource<ThreadMessages>): ResourceView {
-  const { selection } = state;
-  if (selection.kind === "none") return "loading";
-  if (isOpened(state)) return "ready";
-  return messages.view;
 }
 
 /**

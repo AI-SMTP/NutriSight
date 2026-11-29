@@ -36,6 +36,14 @@
   /* 섭취 추이의 두 선: 열량은 섭취 % 선 색, 단백질은 호박색(선 모양도 점선으로 구분한다). 표면 위 3:1 */
   --color-chart-energy: var(--color-chart-line);
   --color-chart-protein: var(--palette-amber-800);
+  /* 대화 패널(③) 말풍선·도구 줄·오류 문장. 기존 색을 가리키며 각 글자/배경 조합은 4.5:1(contrast.test.ts) */
+  --color-chat-question-bg: var(--color-primary-soft);
+  --color-chat-question-text: var(--color-primary-strong);
+  --color-chat-answer-bg: var(--color-bg);
+  --color-chat-answer-text: var(--color-text);
+  --color-chat-tool-text: var(--color-text-muted);
+  --color-chat-error-bg: var(--color-danger-soft);
+  --color-chat-error-text: var(--color-danger);
 
   /* 모서리 */
   --radius-sm: 8px;
@@ -52,4 +60,8 @@
   /* 화면 ③④ PC 본문 최대 너비. ③의 3열 분기점은 1024px이다(CSS 변수는 미디어 쿼리 조건에 쓸 수 없어
      각 CSS 모듈에 `@media (min-width: 1024px)`로 직접 적는다). */
   --layout-max-width-desk: 1280px;
+  /* 화면 ③ 대화 패널 높이. 메시지 목록이 이 높이 안에서 스크롤한다 */
+  --chat-panel-height: 640px;
+  /* 대화 말풍선 최대 너비(목록 너비 대비) */
+  --chat-bubble-max-width: 88%;
 }

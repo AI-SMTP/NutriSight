@@ -11,13 +11,24 @@ import type { DemoDate } from "./useDemoDate";
 import { useFocusWhileBusy } from "./useFocusWhileBusy";
 import type { MealQuery } from "./useMealQuery";
 
-/** 안내 문구와 "다시 시도" 버튼 한 줄 */
-export function RetryMessage({ message, onRetry }: { message: string; onRetry: () => void }) {
+export interface RetryMessageProps {
+  message: string;
+  onRetry: () => void;
+  /** 버튼 이름. 기본은 "다시 시도" */
+  actionLabel?: string;
+}
+
+/** 안내 문구와 "다시 시도"(또는 `actionLabel`) 버튼 한 줄 */
+export function RetryMessage({
+  message,
+  onRetry,
+  actionLabel = VIEW_MESSAGES.retry,
+}: RetryMessageProps) {
   return (
     <div className={styles.message}>
       <p className={styles.messageText}>{message}</p>
       <Button variant="secondary" onClick={onRetry}>
-        {VIEW_MESSAGES.retry}
+        {actionLabel}
       </Button>
     </div>
   );

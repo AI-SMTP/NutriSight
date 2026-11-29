@@ -17,7 +17,7 @@ import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import mealStyles from "../shared/MealScreen.module.css";
 import { ItemCheckbox } from "./ConfirmItems";
-import { formatStamp } from "./doctorFormat";
+import { formatStamp } from "../../lib/format";
 import styles from "./DoctorPage.module.css";
 import { ACTOR_LABELS, PRESCRIPTION_TYPE_LABELS } from "./labels";
 import {
