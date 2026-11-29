@@ -20,6 +20,7 @@ DEFAULT_VAR_DIR = REPO_ROOT / "var"
 DEFAULT_SEED_PATH = REPO_ROOT / "data" / "seed" / "demo_seed.json"
 DEFAULT_FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 DEFAULT_IMPLEMENTATION = "fake"
+DEFAULT_NUTRITION_ENGINE = "rule"
 DEFAULT_PATIENT_DATA = "sqlite"
 DEFAULT_FAKE_INTAKE_DELAY_S = 2.0
 DEFAULT_RECOMMENDATION_TIMEOUT_S = 120.0
@@ -41,14 +42,14 @@ class Settings(BaseSettings):
 
     실행 설정은 Fake 섭취 추정 지연·시나리오, 추천 생성 시간 제한, 사진 분석 작업(워커 수·시간
     제한·자동 재시도)과 업로드 크기 상한, 저장소 경로, 시연일, 프론트엔드 빌드 경로다.
-    환자 데이터 포트만 기본이 `sqlite`이고 나머지 구현은 `fake`가 기본이다.
+    환자 데이터 포트는 `sqlite`, 판단 알고리즘은 `rule`, 나머지 구현은 `fake`가 기본이다.
     """
 
     model_config = SettingsConfigDict(env_file=BACKEND_ENV_FILE, extra="ignore")
 
     intake_adapter: str = DEFAULT_IMPLEMENTATION
     anthropic_api_key: SecretStr | None = None
-    nutrition_engine: str = DEFAULT_IMPLEMENTATION
+    nutrition_engine: str = DEFAULT_NUTRITION_ENGINE
     guideline_search: str = DEFAULT_IMPLEMENTATION
     patient_data: str = DEFAULT_PATIENT_DATA
     recommender: str = DEFAULT_IMPLEMENTATION

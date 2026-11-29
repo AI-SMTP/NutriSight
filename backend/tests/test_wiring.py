@@ -13,6 +13,7 @@ from app.config import ConfigError, Settings, storage_paths
 from app.intake.fake import FakeEstimator, FakeScenario
 from app.intake.types import EstimationError, EstimationRequest, SlotSpec
 from app.main import create_app
+from app.nutrition.engine import RuleBasedNutritionEngine
 from app.nutrition.fake import FakeNutritionEngine
 from app.nutrition.types import NutritionEngine
 from app.recommender.fake_generator import FakeRecommendationGenerator
@@ -42,7 +43,7 @@ def test_default_settings_put_default_implementations_on_app_state(
     app = create_app(Settings(_env_file=None))
 
     assert isinstance(app.state.intake_estimator, FakeEstimator)
-    assert isinstance(app.state.nutrition_engine, FakeNutritionEngine)
+    assert isinstance(app.state.nutrition_engine, RuleBasedNutritionEngine)
     assert isinstance(app.state.guideline_search, FakeGuidelineSearch)
     assert isinstance(app.state.patient_data, SqlitePatientData)
     assert isinstance(app.state.recommendation_generator, FakeRecommendationGenerator)
@@ -111,6 +112,23 @@ def test_sqlite_port_receives_engine_selected_by_setting(
     [(_, _, port_engine)] = spy_port
     assert any(port_engine is engine for engine in built)
     assert any(app.state.nutrition_engine is engine for engine in built)
+
+
+def test_nutrition_engines_register_fake_and_rule() -> None:
+    assert {"fake", "rule"} <= set(wiring.NUTRITION_ENGINES)
+
+
+def test_rule_engine_is_used_by_every_consumer(spy_port: list[PortArgs]) -> None:
+    """앱 안의 사용처 4곳. 시드 `build_engine`은 `tests/storage/test_seed.py`가 검증한다."""
+    app = create_app(Settings(_env_file=None, nutrition_engine="rule"))
+
+    engine = app.state.nutrition_engine
+    assert isinstance(engine, RuleBasedNutritionEngine)
+    [(_, _, port_engine)] = spy_port
+    assert isinstance(port_engine, RuleBasedNutritionEngine)
+    assert app.state.recommendation_deps.engine is engine
+    # 분석 작업자는 의존성을 공개하지 않아 내부 속성을 읽는다.
+    assert app.state.intake_runner._deps.engine is engine
 
 
 def test_runtime_is_shared_by_bus_and_recommendation_deps() -> None:

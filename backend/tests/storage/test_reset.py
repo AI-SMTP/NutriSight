@@ -25,7 +25,7 @@ from app.storage.app_lock import AppLock
 from app.storage.db import connect
 from app.storage.errors import AppLockedError, ResetCleanupError
 from app.storage.photos import new_photo_id, save_photo_bytes
-from app.storage.queries import list_daily_intakes
+from app.storage.queries import list_alerts, list_daily_intakes
 from app.storage.seed import (
     CLEANUP_PENDING_KEY,
     ResetResult,
@@ -50,6 +50,7 @@ from tests.storage.reset_support import (
     with_suffixes,
 )
 from tests.storage.rows import insert_alert
+from tests.test_nutrition_engine_seed import D_MINUS_1, D_MINUS_1_TABLE, DEMO_DATE
 
 # 구현 상수와 독립된 기대값(oracle)이다(`reset_support.py` 참고).
 CHECKPOINT_SUFFIXES = ("", "-wal", "-shm")
@@ -248,6 +249,25 @@ def test_reset_storage_uses_configured_engine(
     assert result == EXPECTED_RESULT
     assert row.energy_pct == pytest.approx(row.energy_kcal * 3 / row.recorded_meals / 1000 * 100)
     assert row.protein_pct == pytest.approx(row.protein_g * 3 / row.recorded_meals / 40 * 100)
+
+
+def test_reset_storage_default_settings_store_rule_engine_alert_levels(
+    default_settings_var_dir: Path,
+) -> None:
+    settings = Settings(_env_file=None, var_dir=default_settings_var_dir)
+    expected = [(patient_id, level) for patient_id, level, *_ in D_MINUS_1_TABLE]
+
+    reset_storage(settings, demo_date=DEMO_DATE)
+
+    with connect(storage_paths(settings).app_db) as conn:
+        alerts = [
+            alert
+            for patient_id, _ in expected
+            for alert in list_alerts(conn, patient_id, D_MINUS_1, D_MINUS_1)
+        ]
+    # 환자 10명 모두 D-1 판정이 정확히 한 행이다.
+    assert len(expected) == 10
+    assert [(alert.patient_id, alert.level) for alert in alerts] == expected
 
 
 def test_reset_storage_releases_app_lock(tmp_path: Path) -> None:

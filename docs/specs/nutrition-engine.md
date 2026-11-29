@@ -1,18 +1,22 @@
 # 규칙 기반 영양 엔진
 
-> `NutritionEngine` 계약의 네 메서드를 `docs/nutrition-algorithm.md` 규칙대로 구현한 `RuleBasedNutritionEngine`과 2025 섭취기준 표, 계약·업무·시드 검산 테스트 (팀 제안안 기준).
+> `NutritionEngine` 계약의 네 메서드를 `docs/nutrition-algorithm.md` 규칙대로 구현한 `RuleBasedNutritionEngine`과 2025 섭취기준 표, 앱 등록(`NUTRITION_ENGINE=rule`, 기본값), 계약·업무·시드 검산·앱 경로 테스트 (팀 제안안 기준).
 
 ## 개요
 
 `RuleBasedNutritionEngine`은 `NutritionEngine` 프로토콜(`app/nutrition/types.py`)을 구현한 판단 알고리즘이다. 상태가 없고(생성자 인자·인스턴스 속성 없음), 네 메서드는 모두 동기 순수 함수다. 입력 tuple·dataclass를 고치지 않고, 외부 호출·로그·시각 조회를 하지 않으며, 결과를 반올림하지 않는다(반올림은 표시 단계가 한다).
 
 - 네 메서드: `meal_nutrients`(끼니 영양량), `daily_target`(하루 목표), `daily_intake`(하루 섭취 한 행), `evaluate_alert`(7일 창 섭취 부족 경고).
-- 아직 `wiring.NUTRITION_ENGINES`에 등록하지 않았다. 앱의 기본 엔진은 `FakeNutritionEngine`이다(목표 1,500 kcal, 판정 `none` 고정).
+- `wiring.NUTRITION_ENGINES`에 `"rule"`로 등록돼 있고 `NUTRITION_ENGINE`의 기본값이다(팀 제안안). `FakeNutritionEngine`(`"fake"`, 목표 1,500 kcal, 판정 `none` 고정)은 테스트 고정과 개발 대안으로 남긴다.
 - 이름·단위·상태 값은 `docs/data-model.md`를 정본으로 따른다.
 
-### 등록 전 사용 방법
+### 사용 방법
 
-앱 설정과 등록부를 거치지 않고 인스턴스를 직접 만들어 쓴다.
+- 기본 설정으로 실행하면 앱 상태(`app.state.nutrition_engine`), 환자 데이터 포트, 추천 의존성, 분석 작업자, 시드 적재·리셋이 모두 이 엔진을 쓴다.
+- Fake 엔진을 쓰려면 환경 변수나 `backend/.env`에 `NUTRITION_ENGINE=fake`를 넣고 리셋한다. 환경 변수가 우선한다.
+- 테스트 전역 설정(`tests/conftest.py`)과 실제 백엔드 E2E(`frontend/playwright.real.config.ts`)는 `fake`로 고정한다.
+
+테스트에서 앱 설정과 등록부를 거치지 않으려면 인스턴스를 직접 만든다.
 
 ```python
 from app.nutrition.engine import RuleBasedNutritionEngine
@@ -22,7 +26,7 @@ engine = RuleBasedNutritionEngine()
 build_database(db_path, load_seed_file(seed_path), demo_date, engine)
 ```
 
-등록 방법, 시연 전 `NUTRITION_ENGINE` 변경, 앱을 끈 상태의 리셋(`uv run python -m scripts.seed`)은 `docs/specs/storage-seed.md`의 '시연 전 준비'를 따른다. 기존 `app.db`는 앱 시작만으로 파생 테이블을 다시 계산하지 않으므로 엔진을 바꾸면 리셋이 필요하다.
+시연 전 `NUTRITION_ENGINE` 확인과 앱을 끈 상태의 리셋(`uv run python -m scripts.seed`)은 `docs/specs/storage-seed.md`의 '시연 전 준비'를 따른다. 기존 `app.db`는 앱 시작만으로 파생 테이블을 다시 계산하지 않으므로 엔진을 바꾸면 리셋이 필요하다.
 
 ## 구조 / 스키마
 
@@ -35,6 +39,11 @@ backend/
     test_nutrition_engine.py        계약 하위 클래스, kdri 표, meal_nutrients·daily_target·daily_intake 업무 테스트
     test_nutrition_engine_alert.py  evaluate_alert 업무 테스트 (파일 800줄 제한으로 분리)
     test_nutrition_engine_seed.py   시드 D-1 검산, NS03·NS05 시연 전환 검산
+    test_wiring.py · storage/test_seed.py  `rule` 등록과 사용처, 기본 설정 `build_engine`
+    api/test_demo_transition.py     실제 앱(업로드 → 분석 → 판정 → 이벤트 → 추천 카드)의 NS03·NS05 시연 전환
+    storage/test_reset.py           기본 설정 리셋의 D-1 판정 10명 수준
+    storage/test_ensure_storage.py  기본 설정 자동 시드가 이 엔진을 쓰는지 (NS03 D-1 수준)
+    storage/conftest.py             default_settings_var_dir (설정 환경 변수를 지우고 VAR_DIR만 임시 경로로 고정)
 ```
 
 ### 모듈 상수 (`engine.py`)
@@ -141,7 +150,7 @@ backend/
 
 ## 테스트
 
-`backend/`에서 `uv run pytest tests/test_nutrition_engine*.py`로 실행한다. 실수는 `pytest.approx`로 비교하고 경계값은 `parametrize`로 묶는다.
+`backend/`에서 `uv run pytest tests/test_nutrition_engine*.py`로 실행한다. 앱 경로 테스트는 `uv run pytest tests/api/test_demo_transition.py tests/storage/test_reset.py tests/storage/test_ensure_storage.py`로 실행한다. 실수는 `pytest.approx`로 비교하고 경계값은 `parametrize`로 묶는다.
 
 ### 계약·업무 테스트
 
@@ -192,11 +201,28 @@ D-1 `alerts` 행은 환자 10명 모두 아래 표와 같다.
 
 이 테스트는 시드와 시연 문서의 어긋남을 잡는 장치다. 시드 파일(`data/seed/demo_seed.json`)이나 시연 환자 표(`docs/samples/README.md`)가 바뀌면 이 테스트의 D-1 표와 시연 값을 함께 고친다.
 
+### 앱 경로 테스트
+
+- `tests/storage/test_reset.py`·`test_ensure_storage.py`: `default_settings_var_dir`로 설정 환경 변수를 지운 기본 설정에서 리셋·자동 시드를 실행해 설정 → `build_engine` → 적재 경로가 이 엔진을 쓰는지 확인한다. 수준만 단언하고 평균·연속 일수는 시드 검산 테스트에 맡긴다. 날짜는 시드 검산 테스트의 상수를, 리셋 테스트의 10명 기대 수준은 그 표를 가져다 쓴다.
+- `tests/api/test_demo_transition.py`: 이 엔진으로 적재한 시드 DB(시연일 `2026-12-05`)와 `NUTRITION_ENGINE=rule` 앱에 HTTP로 사진을 올린다. 추정기는 칸별 섭취율을 고정한 테스트용 구현, 추천 생성기는 Fake다.
+
+| 환자 | 시연일 입력 | 기대 |
+| --- | --- | --- |
+| NS03 | 아침 모든 칸 `0.3` | 끼니 209.4 kcal·9.21 g. 판정 `caution → warning`, `(energy, protein)`, 두 영양소 최장 연속 5, `alert.changed` 하나, `active` 추천 카드 하나 |
+| NS05 | 점심 slot_1·slot_5 `0.5`, 나머지 4칸 `0.6` | 끼니 424.3 kcal(약 55%). 판정 `none → caution`, `(energy,)`, 에너지 평균 약 74.1%, `alert.changed` 하나, `active` 추천 카드 하나 |
+
+NS05 입력이 시드 검산 테스트의 `0.55`와 다른 것은 앱 경로의 결과 검증(`app/intake/validation.py`)이 0.1 단위 비율만 받기 때문이다. 모든 칸 `0.55`는 사진이 `failed`로 끝난다. 분석이 실패해도 수준·이벤트·카드는 같으므로, 정상 기록이었는지는 사진 상태·기록 상태·끼니 에너지·평균 단언이 구분한다.
+
+NS05 시연은 입력에 민감하다. 시연일에는 7일 창에서 가장 오래된 날(D-7, 82.1%)이 빠져 나머지 6일 평균이 74.4%이기 때문이다.
+
+- 점심만 기록할 때 에너지가 약 460 kcal(배식의 59.5%) 이상이면 `none`으로 남는다. 모든 칸 `0.6`(463.8 kcal, 평균 75.1%)도 전환되지 않는다.
+- 그날 기록된 끼니가 없는 상태에서 점심 분석이 실패하거나 판단 불가로 끝나도 그날이 평균에서 빠져 `none → caution`이 되고 추천 카드가 생긴다. `docs/nutrition-algorithm.md` 4·5절 규칙을 합친 결과이며, 기록을 얻지 못한 날에도 카드를 만들지는 팀에서 정할 열린 문제다.
+
 ## 제약사항
 
-- 새 의존성이 없다. `pyproject.toml`·`uv.lock`·`wiring.py`·`config.py`·`tests/conftest.py`는 이 엔진을 위해 바뀌지 않는다.
+- 새 의존성이 없다. `pyproject.toml`·`uv.lock`은 이 엔진을 위해 바뀌지 않는다.
 - 경고 임계값과 기간은 `AlertRules` 인자에서만 읽는다. 엔진 안에 75·7·50·5 같은 값을 두지 않는다.
-- 엔진은 `wiring.NUTRITION_ENGINES`에 등록되지 않아 앱 실행 중에는 쓰이지 않는다. 등록과 기본값 전환은 별도 변경이다.
+- Fake 엔진으로 만든 기존 `app.db`의 파생 행에는 만든 엔진이 기록되지 않아 앱이 낡은 값을 감지하지 못한다. 엔진을 바꾸면 리셋한다(`docs/specs/storage-seed.md` '시연 전 준비').
 - 질환별 목표 보정(예: 만성콩팥병 단백질 제한, 질환 시 1.2~1.5 g/kg)은 하지 않는다. 진료팀 설정값(`team_set`)으로 다룬다.
 - 에너지·단백질 외 영양소(간식, 수분, 나트륨)는 다루지 않는다.
 - 19세 미만에 19–29세 값을 쓰는 것과, `recorded` 끼니의 추정치 누락을 `ValueError`로 처리하는 것은 가이드 보완판에서 더한 제안이다. 가이드 작성자 확인 전까지 현재 동작으로 유지한다.

@@ -29,13 +29,13 @@ from app.wiring import Components, build_components
 from tests.conftest import disable_dotenv
 
 
-def test_settings_defaults_select_sqlite_patient_data_and_fake_others(
+def test_settings_defaults_select_sqlite_rule_engine_and_fake_others(
     clean_settings_env: pytest.MonkeyPatch,
 ) -> None:
     settings = Settings(_env_file=None)
 
     assert settings.intake_adapter == "fake"
-    assert settings.nutrition_engine == "fake"
+    assert settings.nutrition_engine == "rule"
     assert settings.guideline_search == "fake"
     assert settings.patient_data == "sqlite"
     assert settings.recommender == "fake"
