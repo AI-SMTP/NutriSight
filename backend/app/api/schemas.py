@@ -22,6 +22,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -364,3 +365,14 @@ class ConfirmRequest(_RequestModel):
     def to_item_ids(self) -> tuple[str, ...]:
         """서비스로 넘길 `item_id` tuple(요청 순서 그대로)."""
         return tuple(self.item_ids)
+
+
+MESSAGE_TEXT_MAX = 2000  # 대화 질문 길이 상한(앞뒤 공백을 뗀 뒤 글자 수)
+
+
+class MessageCreate(_RequestModel):
+    """대화 질문 본문. `text`는 앞뒤 공백을 뗀 뒤 1~2,000자다(대화 스펙 3.3)."""
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_TEXT_MAX)
+    ]

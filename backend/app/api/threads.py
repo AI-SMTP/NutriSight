@@ -6,16 +6,29 @@ lifespan이 연 비동기 체크포인터를 읽으므로 `async def`이고, 스
 스레드에 넘겨 이벤트 루프를 막지 않는다. 메시지는 체크포인트 순서대로 질문과 본문 있는 답변만
 낸다(`visible_messages`). 체크포인트가 없으면 빈 대화다. 서비스 예외는 `http_errors`가 상태
 코드로 바꾼다.
+
+질문 보내기(`POST .../messages`)는 본문 검증(FastAPI) → 스레드 존재(`read_db_async`) → 실행 예약·
+태스크 생성(`start_turn`) 순서로 확인하고, 셋 다 스트림을 열기 전에 HTTP 상태로 알린다(422·404·
+409·503). 그 뒤 턴 이벤트를 SSE로 보낸다. 시스템 SSE와 같이 15초 주석 ping, `id` 없음, 한글을
+그대로 둔 JSON이다. 생성기는 끝나거나 클라이언트가 끊겨 닫힐 때 자신의 `finally`에서 채널을
+분리(`detach`)한다. 실행 태스크는 앱 소유라 연결과 무관하게 끝까지 돈다(스펙 3.6).
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request, status
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, HTTPException, Request, status
 from langchain_core.runnables import RunnableConfig
+from sse_starlette import EventSourceResponse
 
 from app.api.deps import chat_deps, deps, read_db, read_db_async, write_db
-from app.api.schemas import MessageOut, ThreadMessagesOut, ThreadOut
+from app.api.errors import SHUTTING_DOWN_DETAIL, http_errors
+from app.api.events import sse_response
+from app.api.schemas import MessageCreate, MessageOut, ThreadMessagesOut, ThreadOut
 from app.recommender.agent.history import checkpoint_messages, visible_messages
+from app.services.chat import TurnChannel, start_turn
+from app.services.runtime import RuntimeClosedError
 from app.services.threads import create_thread, get_thread, list_threads
 
 router = APIRouter(prefix="/api", tags=["threads"])
@@ -56,3 +69,46 @@ async def get_thread_messages(request: Request, thread_id: str) -> ThreadMessage
         running=running,
         messages=[MessageOut.model_validate(message) for message in messages],
     )
+
+
+async def _turn_stream(channel: TurnChannel) -> AsyncIterator[dict[str, str]]:
+    """채널 이벤트를 `{"event": name, "data": JSON 문자열}`로 낸다. 닫힐 때 채널을 분리한다.
+
+    분리는 생성기가 시작된 뒤에만 일어난다. 생성기가 한 번도 시작되지 않고 끊기면 `detach`되지
+    않는다 — 예약은 태스크가 끝날 때 풀고 큐는 1,000 상한이라 메모리는 묶이지만, 넘침 WARNING이
+    찍힐 수 있다.
+    """
+    try:
+        async for event in channel.events():
+            yield {"event": event.name, "data": event.to_json()}
+    finally:
+        channel.detach()
+
+
+@router.post(
+    "/threads/{thread_id}/messages",
+    response_class=EventSourceResponse,
+    responses={
+        status.HTTP_200_OK: {
+            "description": "턴 이벤트 스트림(token·tool_start·tool_end·card_updated·done·error)",
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+        }
+    },
+)
+async def post_thread_message(
+    request: Request, thread_id: str, body: MessageCreate
+) -> EventSourceResponse:
+    """질문을 보내 턴을 시작하고 이벤트를 SSE로 보낸다.
+
+    없는 스레드 → 404, 실행 중 → 409(`thread_busy`), 종료 중 → 503, 본문 위반 → 422.
+    """
+    chat = chat_deps(request)
+    thread = await read_db_async(request, lambda conn: get_thread(conn, thread_id))
+    try:
+        with http_errors():
+            channel = start_turn(
+                chat, patient_id=thread.patient_id, thread_id=thread_id, question=body.text
+            )
+    except RuntimeClosedError as err:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, SHUTTING_DOWN_DETAIL) from err
+    return sse_response(_turn_stream(channel))

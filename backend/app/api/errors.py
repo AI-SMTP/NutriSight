@@ -34,6 +34,10 @@ from app.services.threads import ThreadNotFoundError
 STALE_DETAIL = "stale"
 NOT_EDITABLE_DETAIL = "not_editable"
 THREAD_BUSY_DETAIL = "thread_busy"
+# 종료 중 503의 `detail`. `http_errors`에 넣지 않고 대화 질문 라우트만 쓴다. 사진·전량 기록·추천
+# 생성 라우트도 `run_shielded`로 `RuntimeClosedError`를 올리므로, 여기 넣으면 그 응답(현재 500)까지
+# 바뀐다.
+SHUTTING_DOWN_DETAIL = "shutting_down"
 
 
 @contextmanager
