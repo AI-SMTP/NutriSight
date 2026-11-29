@@ -60,7 +60,21 @@ export default defineConfig({
   plugins: [react(), bundleModuleReport()],
   server: {
     proxy: {
-      "/api": { target: apiTarget, changeOrigin: true },
+      "/api": {
+        target: apiTarget,
+        changeOrigin: true,
+        // 개발 프록시가 첫 본문 조각 전까지 SSE 헤더를 붙잡아 EventSource open이 백엔드 첫 ping(15초)까지
+        // 늦어지는 것을 막는다 (제안). 이 이벤트 직후에 프록시가 상태·헤더를 `res`에 옮기므로, 여기서 바로 보내면
+        // 헤더(content-type)가 빠진다. 옮긴 뒤(마이크로태스크)에 보낸다
+        configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes, _req, res) => {
+            if (!proxyRes.headers["content-type"]?.startsWith("text/event-stream")) return;
+            queueMicrotask(() => {
+              if (!res.headersSent) res.flushHeaders();
+            });
+          });
+        },
+      },
     },
   },
   test: {
