@@ -1,3 +1,5 @@
+import type { ApiErrorKind } from "../../api/provisional";
+
 /**
  * 화면 ③ 문구(스펙 3.2·3.4).
  *
@@ -69,4 +71,64 @@ export const RECOMMENDATION_MESSAGES = {
   notFound: "환자 또는 카드를 찾을 수 없습니다.",
   invalid: "입력값을 확인하세요.",
   unreachable: "서버에 연결할 수 없습니다. 다시 시도하세요.",
+} as const;
+
+/**
+ * 추천 카드 쓰기(다시 만들기·PATCH) 실패 안내(스펙 3.6 오류 표). 404 → 찾을 수 없음, 422 → 입력값, 그 밖 → 연결 실패.
+ * PATCH 409(`stale`·`not_editable`)는 편집기가 따로 고른다.
+ */
+export function writeErrorMessage(kind: ApiErrorKind): string {
+  if (kind === "not_found") return RECOMMENDATION_MESSAGES.notFound;
+  if (kind === "invalid") return RECOMMENDATION_MESSAGES.invalid;
+  return RECOMMENDATION_MESSAGES.unreachable;
+}
+
+/**
+ * 추천 카드 편집 문구(스펙 3.6 '수정'·'오류'·'stale 뒤 다시 저장', 계획 Story 12).
+ * - 스펙 문구: "수정", "내 수정으로 다시 저장", "내 수정 버리기", PATCH 409 안내 2종, 고정 버전 위 안내,
+ *   "최신 카드", 다시 읽기 실패 안내와 "다시 시도", 저장 닫힘 안내, "먼저 편집을 취소하세요".
+ * - 제안 문구: "저장", 편집기 이름 "카드 편집", 다시 읽는 중 안내, "항목 추가"·"삭제", 새 항목 이름 "새 항목",
+ *   항목 묶음 이름 "항목 N".
+ * - 스펙의 "최신 카드를 읽지 못했습니다 · 다시 시도"는 안내 글(`reloadFailed`)과 공용 "다시 시도" 버튼
+ *   (`RetryMessage`, `VIEW_MESSAGES.retry`)으로 나눠 보인다 (제안).
+ */
+export const EDIT_MESSAGES = {
+  edit: "수정",
+  save: "저장",
+  resave: "내 수정으로 다시 저장",
+  discard: "내 수정 버리기",
+  editor: "카드 편집",
+  stale: "다른 곳에서 카드가 바뀌었습니다. 최신 카드를 확인하고 다시 저장하세요.",
+  notEditable: "이 카드는 더 이상 고칠 수 없습니다.",
+  pinnedTitle: "최신 카드",
+  pinnedNotice:
+    "저장하면 최신 카드의 항목 목록이 내 초안으로 바뀝니다. 초안에 없는 항목은 지워집니다.",
+  reloading: "최신 카드를 다시 읽는 중입니다",
+  reloadFailed: "최신 카드를 읽지 못했습니다",
+  closed:
+    "카드가 새로 만들어졌거나 확정되어 이 초안은 저장할 수 없습니다. 초안을 참고해 새 카드에서 다시 수정하세요.",
+  cancelEditFirst: "먼저 편집을 취소하세요",
+  addItem: "항목 추가",
+  removeItem: "삭제",
+  newItem: "새 항목",
+  itemGroup: "항목",
+} as const;
+
+/**
+ * 항목 편집기 칸 이름과 입력 검사 문구(스펙 3.6 '수정', 계획 T12.1).
+ * - 계획 문구: "존재하지 않는 날짜입니다". "YYYY-MM-DD로 입력하세요"는 계획의 제안이다.
+ * - 제안 문구: 칸 이름 5개, 나머지 검사 문구.
+ */
+export const DRAFT_MESSAGES = {
+  typeField: "유형",
+  titleField: "제목",
+  detailField: "내용",
+  durationField: "기간(일)",
+  reviewDateField: "재평가일",
+  type: "유형을 고르세요",
+  title: "제목은 1~100자로 입력하세요",
+  detail: "내용은 1000자 이하로 입력하세요",
+  duration: "기간은 1~365 사이의 정수로 입력하세요",
+  dateMissing: "존재하지 않는 날짜입니다",
+  dateFormat: "YYYY-MM-DD로 입력하세요",
 } as const;

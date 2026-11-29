@@ -1,12 +1,14 @@
 // 요청 보류 도우미(`holdResponse`·`holdGet`) 계약 테스트.
 // - `holdResponse`: 기본 핸들러가 먼저 실행되어 모의 상태 커밋·이벤트 발행이 끝난 뒤 응답 전달만 보류된다.
 // - `holdGet`: 경로 패턴의 GET을 도착 순서대로 붙잡고 `pass`·`respond`·`fail`로 끝낸다.
+// - `holdPatch`: `holdGet`과 같은 방식으로 PATCH를 붙잡는다. `pass()`는 해제 시점의 모의 상태로 판정한다.
 import type { SystemEvent } from "../api/systemEvents";
-import { currentRecommendation } from "../mocks/clinicalQueries";
+import { updateCard } from "../mocks/clinical";
 import { NS10_CARD_ID } from "../mocks/clinicalFixtures";
+import { currentRecommendation } from "../mocks/clinicalQueries";
 import { eventBus } from "../mocks/eventBus";
 import { mockState } from "../mocks/state";
-import { holdGet, holdResponse } from "./heldRequests";
+import { holdGet, holdPatch, holdResponse } from "./heldRequests";
 
 const REGENERATE = "/api/patients/:id/recommendation/regenerate";
 
@@ -116,6 +118,71 @@ describe("holdGet", () => {
     const { held } = holdGet("/api/patients/:id/recommendation");
 
     const response = await fetch(apiUrl("/api/patients/NS10/alert"));
+
+    expect(response.status).toBe(200);
+    expect(held).toHaveLength(0);
+  });
+});
+
+describe("holdPatch", () => {
+  const url = () => apiUrl(`/api/recommendations/${NS10_CARD_ID}`);
+
+  function patchBody(expectedUpdatedAt: string): RequestInit {
+    return {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [], expected_updated_at: expectedUpdatedAt }),
+    };
+  }
+
+  function currentCard() {
+    const card = currentRecommendation(mockState.get(), "NS10");
+    if (card === null) throw new Error("NS10 카드가 없다");
+    return card;
+  }
+
+  it("PATCH를 도착 순서대로 붙잡고, pass()는 해제 시점의 모의 상태로 기본 핸들러가 판정한다", async () => {
+    const { held } = holdPatch("/api/recommendations/:id");
+    const baseline = currentCard().updated_at;
+
+    const first = fetch(url(), patchBody(baseline));
+    await waitForHeld(held, 1);
+    expect(held[0]!.path).toBe(`/api/recommendations/${NS10_CARD_ID}`);
+    expect(await isPending(first)).toBe(true);
+    // 붙잡힌 동안에는 커밋되지 않는다
+    expect(currentCard().updated_at).toBe(baseline);
+
+    // 해제 전에 카드가 바뀌면 기본 핸들러가 409 stale로 판정한다
+    mockState.update((state) => updateCard(state, { ...currentCard(), updated_at: "changed" }));
+    held[0]!.pass();
+    const response = await first;
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ detail: "stale" });
+  });
+
+  it("respond는 200, fail은 오류로 끝내고 모의 상태는 바꾸지 않는다", async () => {
+    const { held } = holdPatch("/api/recommendations/:id");
+    const baseline = currentCard().updated_at;
+
+    const first = fetch(url(), patchBody(baseline));
+    await waitForHeld(held, 1);
+    const second = fetch(url(), patchBody(baseline));
+    await waitForHeld(held, 2);
+
+    held[0]!.respond({ ok: true });
+    held[1]!.fail("conflict");
+
+    const answered = await first;
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual({ ok: true });
+    expect((await second).status).toBe(409);
+    expect(currentCard().updated_at).toBe(baseline);
+  });
+
+  it("GET은 붙잡지 않는다", async () => {
+    const { held } = holdPatch("/api/recommendations/:id");
+
+    const response = await fetch(apiUrl("/api/patients/NS10/recommendation"));
 
     expect(response.status).toBe(200);
     expect(held).toHaveLength(0);

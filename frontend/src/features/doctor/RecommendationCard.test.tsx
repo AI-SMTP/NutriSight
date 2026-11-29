@@ -3,25 +3,38 @@
 // - 재조회가 쓰기 응답 때문임을 보이려고, 필요한 테스트는 첫 `open` 재조회를 끝낸 뒤 SSE를 끊고(`mock.disconnect()`, 커밋이 이벤트를 내는 성공 경로만)
 //   요청 수·순서를 단언한다.
 // - 카드 A·B는 같은 Fake 내용이라 항목으로는 구분되지 않는다. 카드 요소의 `data-recommendation-id`와
-//   마지막 수정 시각 `<time dateTime>`(서버 문자열 그대로)으로 구분한다.
+//   마지막 수정 시각 `<time dateTime>`(서버 문자열 그대로)으로 구분한다. 도우미는 `src/test/recommendationCard.ts`에 있다.
+// - 편집(PATCH)·충돌 테스트는 `RecommendationCard.edit.test.tsx`에 있다.
 import { act, screen, waitFor, within } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
 
-import type { PrescriptionType, Recommendation, RecommendationItem } from "../../api/patients";
+import type { PrescriptionType } from "../../api/patients";
 import { eventBus } from "../../mocks/eventBus";
 import { regenerateRecommendation, updateCard } from "../../mocks/clinical";
 import { NS10_CARD_ID } from "../../mocks/clinicalFixtures";
-import { currentRecommendation } from "../../mocks/clinicalQueries";
 import { errorHandlers } from "../../mocks/errorHandlers";
 import { server } from "../../mocks/server";
 import { mockState } from "../../mocks/state";
-import { doctorEvents, publishSystem, region, renderDoctor } from "../../test/doctorScreen";
+import { doctorEvents, publishSystem, renderDoctor } from "../../test/doctorScreen";
 import { holdGet, holdPost, holdResponse, recordApiRequests } from "../../test/heldRequests";
 import { flushApiRequest } from "../../test/mealScreen";
+import {
+  card,
+  cardButton,
+  cardPanel,
+  confirmAction,
+  count,
+  GET_CARD,
+  item,
+  itemRows,
+  latestCard,
+  renderWithCards,
+  shownCard,
+  shownCardStamp,
+} from "../../test/recommendationCard";
 
 const REGENERATE_PATH = "/api/patients/:id/recommendation/regenerate";
 const POST_REGENERATE = "POST /api/patients/NS10/recommendation/regenerate";
-const GET_CARD = "GET /api/patients/NS10/recommendation";
 const SHEET_MESSAGE = "현재 카드는 이전 카드로 바뀌고 새 카드를 만듭니다";
 
 const TYPE_NAMES: readonly [PrescriptionType, string][] = [
@@ -33,85 +46,6 @@ const TYPE_NAMES: readonly [PrescriptionType, string][] = [
   ["monitoring_review", "모니터링·재평가"],
   ["other", "기타"],
 ];
-
-function item(overrides: Partial<RecommendationItem> & Pick<RecommendationItem, "item_id">) {
-  return {
-    type: "other",
-    title: `${overrides.item_id} 제목`,
-    detail: "",
-    duration_days: null,
-    review_date: null,
-    added_by: "agent",
-    evidence: [],
-    ...overrides,
-  } satisfies RecommendationItem;
-}
-
-/** NS10 테스트 카드. 기본은 `active`, 항목 없음 */
-function card(overrides: Partial<Recommendation> = {}): Recommendation {
-  return {
-    recommendation_id: "rec_test_NS10",
-    patient_id: "NS10",
-    alert_id: null,
-    status: "active",
-    items: [],
-    cautions: [],
-    thread_id: null,
-    last_modified_by: "agent",
-    created_at: "2026-11-27T10:00:00.000000",
-    updated_at: "2026-11-27T10:00:00.000000",
-    ...overrides,
-  };
-}
-
-const cardPanel = () => region("추천 카드");
-
-/** 카드 항목 행(목록 "추천 항목"의 항목) */
-function itemRows(): HTMLElement[] {
-  return within(within(cardPanel()).getByRole("list", { name: "추천 항목" })).getAllByRole(
-    "listitem",
-  );
-}
-
-/** 카드 패널이 보이는 카드 요소. 카드가 없으면 `null` */
-function shownCard(): HTMLElement | null {
-  return cardPanel().querySelector<HTMLElement>("[data-recommendation-id]");
-}
-
-/** 보이는 카드의 ID와 마지막 수정 시각(서버 문자열) */
-function shownCardStamp(): { id: string | null; updatedAt: string | null } {
-  const shown = shownCard();
-  return {
-    id: shown?.getAttribute("data-recommendation-id") ?? null,
-    updatedAt: shown?.querySelector("time")?.getAttribute("datetime") ?? null,
-  };
-}
-
-function latestCard(): Recommendation {
-  const latest = currentRecommendation(mockState.get(), "NS10");
-  if (latest === null) throw new Error("NS10 카드가 없다");
-  return latest;
-}
-
-function count(requests: readonly string[], entry: string): number {
-  return requests.filter((r) => r === entry).length;
-}
-
-/** 카드 패널의 버튼 */
-const cardButton = (name: string) => within(cardPanel()).getByRole("button", { name });
-
-/** 모의 상태의 NS10 카드를 `recommendations`로 두고 NS10 화면을 연다 */
-async function renderWithCards(recommendations: Recommendation[]) {
-  mockState.reset({ clinical: { recommendations } });
-  return renderDoctor("/doctor/NS10", "NS10");
-}
-
-/** 카드 버튼 `label`을 누르고 확인 시트의 확인 버튼을 누른다 */
-async function confirmAction(user: UserEvent, label: string): Promise<void> {
-  await user.click(cardButton(label));
-  const sheet = screen.getByRole("dialog");
-  await user.click(within(sheet).getByRole("button", { name: label }));
-}
 
 describe("화면 ③ 추천 카드 표시", () => {
   it("카드가 없으면 '추천 카드가 없습니다'와 '추천 만들기'를 보인다", async () => {
@@ -176,8 +110,8 @@ describe("화면 ③ 추천 카드 표시", () => {
       updatedAt: "2026-11-27T10:05:30.000000",
     });
     expect(cardButton("다시 만들기")).toBeEnabled();
-    // "수정"·"확정"은 다음 단계에서 붙인다
-    expect(within(cardPanel()).queryByRole("button", { name: "수정" })).toBeNull();
+    // "수정"은 편집 진입(Story 12)으로 보이고, "확정"은 다음 단계에서 붙인다
+    expect(cardButton("수정")).toBeEnabled();
     expect(within(cardPanel()).queryByRole("button", { name: "확정" })).toBeNull();
   });
 

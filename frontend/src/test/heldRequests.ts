@@ -1,18 +1,22 @@
-// 조회·쓰기 경합 테스트 도우미. GET(`holdMealRequests`·`holdGet`)을 붙잡아 두고 테스트가 정한 순서·결과로
-// 하나씩 끝낸다. 끝낼 때 결과를 주지 않으면 기본 핸들러(그 시점의 모의 상태)로 넘긴다.
+// 조회·쓰기 경합 테스트 도우미. GET(`holdMealRequests`·`holdGet`)·PATCH(`holdPatch`)를 붙잡아 두고 테스트가 정한
+// 순서·결과로 하나씩 끝낸다. 끝낼 때 결과를 주지 않으면 기본 핸들러(그 시점의 모의 상태)로 넘긴다.
 // 쓰기는 해제 시점에 커밋하는 `holdPost`와, 커밋은 먼저 하고 응답 전달만 늦추는 `holdResponse`가 있다.
-// 함께 `/api/` 요청 기록(메서드·경로)을 남겨 "조회만 보냈는지"를 확인한다.
+// 함께 `/api/` 요청 기록(메서드·경로, `recordApiRequests`)과 요청 본문 기록(`recordBodies`)을 남기고,
+// 다음 모의 응답의 상태 코드(`nextStatus`)를 기다린다.
 //
 // 핸들러 순서 전제: `server.use`는 새 핸들러를 앞에 붙인다. 두 도우미는 결과를 주지 않으면 다음 핸들러로
 // 넘기므로, `recordApiRequests()`는 다른 `server.use(...)`(holdMealRequests·errorHandlers 등)를 모두 부른
 // 뒤 마지막에 부른다. 먼저 부르면 나중에 얹은 오류 핸들러가 앞에서 응답해 요청이 기록되지 않는다.
-import { getResponse, http, HttpResponse, type JsonBodyType } from "msw";
+import { getResponse, http, HttpResponse, matchRequestUrl, type JsonBodyType } from "msw";
 
 import type { ApiErrorKind } from "../api/provisional";
 import { errorResponse } from "../mocks/errorHandlers";
 import { handlers } from "../mocks/handlers";
 import { server } from "../mocks/server";
 import { deferred, type Deferred } from "./deferred";
+
+/** 보류·기록 대상 메서드 */
+type HeldMethod = "get" | "post" | "patch";
 
 /** 붙잡힌 요청이 끝날 방식 */
 type Release =
@@ -42,14 +46,11 @@ export function holdMealRequests(): { held: readonly HeldRequest[] } {
   return holdGet("/api/meals/:date/:meal");
 }
 
-/**
- * 이후 경로 패턴 `path`(`/api/patients/:id/recommendation` 등)로 오는 GET을 모두 붙잡는다.
- * `held`에 도착 순서대로 쌓이고, 각 항목을 `pass`·`respond`·`fail`로 끝낸다.
- */
-export function holdGet(path: string): { held: readonly HeldRequest[] } {
+/** 이후 `path`로 오는 `method` 요청을 모두 붙잡는다. `holdGet`·`holdPatch`가 함께 쓴다 */
+function holdRequests(method: HeldMethod, path: string): { held: readonly HeldRequest[] } {
   const held: HeldRequest[] = [];
   server.use(
-    http.get(path, async ({ request }) => {
+    http[method](path, async ({ request }) => {
       const release = await new Promise<Release>((resolve) => {
         held.push({
           path: new URL(request.url).pathname,
@@ -63,6 +64,24 @@ export function holdGet(path: string): { held: readonly HeldRequest[] } {
     }),
   );
   return { held };
+}
+
+/**
+ * 이후 경로 패턴 `path`(`/api/patients/:id/recommendation` 등)로 오는 GET을 모두 붙잡는다.
+ * `held`에 도착 순서대로 쌓이고, 각 항목을 `pass`·`respond`·`fail`로 끝낸다.
+ */
+export function holdGet(path: string): { held: readonly HeldRequest[] } {
+  return holdRequests("get", path);
+}
+
+/**
+ * 이후 경로 패턴 `path`(`/api/recommendations/:id`)로 오는 PATCH를 모두 붙잡는다(`holdGet`과 같은 방식).
+ * - `pass()`는 해제 시점에 기본 핸들러로 넘긴다. 커밋·409 판정은 그 시점의 모의 상태로 한다.
+ * - `respond(body)`는 200, `fail(kind)`는 오류(`conflict`면 409)로 끝내며 모의 상태를 바꾸지 않는다.
+ * - 커밋을 먼저 끝내고 응답만 늦춰야 하면 `holdResponse("patch", …)`를 쓴다.
+ */
+export function holdPatch(path: string): { held: readonly HeldRequest[] } {
+  return holdRequests("patch", path);
 }
 
 /** 이후 `/api/` 요청을 `"GET /api/meals/2026-11-27/lunch"` 형태로 기록한다(응답은 다음 핸들러가 한다) */
@@ -96,9 +115,6 @@ export function holdPost(
   );
   return { gate, arrived };
 }
-
-/** 응답 보류 대상 메서드 */
-type HeldMethod = "get" | "post" | "patch";
 
 /**
  * 이후 `path`로 오는 `method` 요청 한 건의 응답 전달만 보류한다.
@@ -143,4 +159,32 @@ export function holdResponse(
     ),
   );
   return { committed, release: () => gate.resolve() };
+}
+
+/**
+ * 이후 경로 패턴 `path`로 오는 `method` 요청의 JSON 본문을 도착 순서대로 기록한다(응답은 다음 핸들러가 한다).
+ * 위 핸들러 순서 전제대로 다른 `server.use(...)`를 모두 부른 뒤 부른다.
+ */
+export function recordBodies<T>(method: HeldMethod, path: string): { bodies: readonly T[] } {
+  const bodies: T[] = [];
+  server.use(
+    http[method](path, async ({ request }) => {
+      bodies.push((await request.clone().json()) as T);
+      return undefined;
+    }),
+  );
+  return { bodies };
+}
+
+/** 경로 패턴 `path`로 온 다음 `method` 요청의 모의 응답이 나갈 때 그 상태 코드로 풀린다 */
+export function nextStatus(method: HeldMethod, path: string): Promise<number> {
+  return new Promise((resolve) => {
+    const listener = ({ request, response }: { request: Request; response: Response }) => {
+      if (request.method !== method.toUpperCase()) return;
+      if (!matchRequestUrl(new URL(request.url), path, globalThis.location.origin).matches) return;
+      server.events.removeListener("response:mocked", listener);
+      resolve(response.status);
+    };
+    server.events.on("response:mocked", listener);
+  });
 }

@@ -156,3 +156,72 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* 추천 카드 편집기 */
+.editor {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line-strong);
+}
+
+.editorItems {
+  display: grid;
+  gap: 12px;
+}
+
+.editorItem {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.editorLegend {
+  padding: 0 4px;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.editorField {
+  display: grid;
+  gap: 4px;
+}
+
+.editorFieldName {
+  color: var(--color-text-muted);
+}
+
+.editorInput {
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+.editorInput[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.editorInput[readonly] {
+  background: var(--color-bg);
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.pinned {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+}

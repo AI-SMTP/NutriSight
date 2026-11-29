@@ -3,11 +3,14 @@
  *
  * - 없음(`null`): "추천 카드가 없습니다" + "추천 만들기"
  * - `failed`: "추천 생성에 실패했습니다" + "다시 만들기"
- * - `active`: 항목 목록, 주의 문구, 마지막 수정 주체·시각 + "다시 만들기". "수정"·"확정"은 다음 단계에서 붙인다.
+ * - `active`: 항목 목록, 주의 문구, 마지막 수정 주체·시각 + "수정"·"다시 만들기". "확정"은 다음 단계에서 붙인다.
+ * - "수정"은 편집 중이면 막는다(편집기는 하나). 편집기 자체는 `RecommendationPanel`이 카드 표시와 따로 그린다.
  * - 카드 조회 경로는 열린 카드(`active`·`failed`)만 돌려준다. 그 밖의 상태가 오면 카드 없음으로 본다 (제안).
  * - 카드 요소에 `data-recommendation-id`를 두고 마지막 수정 시각은 `<time dateTime>`에 서버 문자열 그대로 둔다.
  *   같은 내용으로 다시 만들어진 카드도 ID·시각으로 구분된다.
  */
+import type { Ref } from "react";
+
 import type { Recommendation, RecommendationItem } from "../../api/patients";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
@@ -15,7 +18,7 @@ import mealStyles from "../shared/MealScreen.module.css";
 import { formatStamp } from "./doctorFormat";
 import styles from "./DoctorPage.module.css";
 import { ACTOR_LABELS, PRESCRIPTION_TYPE_LABELS } from "./labels";
-import { RECOMMENDATION_MESSAGES as M } from "./messages";
+import { EDIT_MESSAGES as E, RECOMMENDATION_MESSAGES as M } from "./messages";
 
 export interface RecommendationCardProps {
   /** 지금 카드. 없으면 `null` */
@@ -24,6 +27,12 @@ export interface RecommendationCardProps {
   disabled: boolean;
   /** "추천 만들기"(`create`)·"다시 만들기"(`regenerate`)를 눌렀을 때(확인 시트를 연다). 종류는 카드가 정한다 */
   onRegenerate: (kind: RegenerateKind) => void;
+  /** "수정"을 눌렀을 때(`active` 카드만). 보이는 카드를 넘긴다 */
+  onEdit: (card: Recommendation) => void;
+  /** 편집 중인지("수정"을 막는다) */
+  editing: boolean;
+  /** "수정" 버튼 참조(편집이 끝나면 포커스를 돌려준다) */
+  editButtonRef?: Ref<HTMLButtonElement>;
 }
 
 /** 확인 시트 종류. 열린 카드(`active`·`failed`)가 있으면 다시 만들기, 없으면 추천 만들기다 */
@@ -64,7 +73,8 @@ function CardItem({ item }: { item: RecommendationItem }) {
   );
 }
 
-function ActiveCard({ card }: { card: Recommendation }) {
+/** `active` 카드 본문. 편집기의 고정 사본("최신 카드")도 같은 모양으로 보인다 */
+export function ActiveCard({ card }: { card: Recommendation }) {
   return (
     <>
       <ul aria-label={M.itemList} className={styles.plainList}>
@@ -87,7 +97,14 @@ function ActiveCard({ card }: { card: Recommendation }) {
   );
 }
 
-export function RecommendationCard({ card, disabled, onRegenerate }: RecommendationCardProps) {
+export function RecommendationCard({
+  card,
+  disabled,
+  onRegenerate,
+  onEdit,
+  editing,
+  editButtonRef,
+}: RecommendationCardProps) {
   const open = isOpenCard(card) ? card : null;
   return (
     <div className={styles.card} data-recommendation-id={open?.recommendation_id}>
@@ -95,6 +112,11 @@ export function RecommendationCard({ card, disabled, onRegenerate }: Recommendat
       {open?.status === "failed" && <p className={mealStyles.messageText}>{M.failed}</p>}
       {open?.status === "active" && <ActiveCard card={open} />}
       <div className={styles.actions}>
+        {open?.status === "active" && (
+          <Button ref={editButtonRef} disabled={disabled || editing} onClick={() => onEdit(open)}>
+            {E.edit}
+          </Button>
+        )}
         <Button
           variant="secondary"
           disabled={disabled}
