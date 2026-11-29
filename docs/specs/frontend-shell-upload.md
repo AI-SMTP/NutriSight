@@ -128,17 +128,20 @@ backend/
 
 ### 디자인 토큰
 
-`src/styles/tokens.css`의 CSS 변수다. 값은 샘플 캔버스 "화면 초안"에서 옮겼고, 디자인 후보가 정해지면 이 파일만 바꾼다. 컴포넌트는 CSS Modules를 쓰며 색·모서리·글꼴은 변수만 참조한다.
+`src/styles/tokens.css`의 CSS 변수다. 값은 샘플 캔버스 "최종안 (Notion)"(팀 제안안)에서 옮겼고, 디자인이 바뀌면 이 파일만 바꾼다. 컴포넌트는 CSS Modules를 쓰며 색·모서리·글꼴은 변수만 참조한다. 기본 색은 아래 hex `--color-*` 14개이고, 그 밖의 원색은 `--palette-*`에 두며 역할 토큰은 `var()`로 그 값을 가리킨다(`contrast.test.ts`가 기본 색 개수를 센다).
 
 | 분류 | 변수 = 값 |
 | --- | --- |
-| 주색 | `--color-primary` `#0f766e`, `--color-primary-strong` `#115e59`, `--color-primary-soft` `#e6f4f1` |
-| 배경·표면 | `--color-bg` `#f6f7f9`, `--color-surface` `#ffffff` |
-| 선 | `--color-line` `#e3e6eb`, `--color-line-strong` `#cdd3db` |
-| 글자 | `--color-text` `#1b2430`, `--color-text-muted` `#4a5565`, `--color-text-subtle` `#5b6575` |
-| 위험 | `--color-danger` `#991b1b`, `--color-danger-soft` `#fdecec` |
-| 보조 | `--color-accent` `#3730a3`, `--color-accent-soft` `#eef2ff` |
-| 모서리 | `--radius-sm` 8px, `--radius-md` 10px, `--radius-lg` 12px, `--radius-xl` 14px |
+| 주색 | `--color-primary` `#0f766e`, `--color-primary-strong` `#115e59`, `--color-primary-soft` `#d9f3e1` |
+| 배경·표면 | `--color-bg` `#f6f5f4`, `--color-surface` `#ffffff` |
+| 선 | `--color-line` `#e5e3df`, `--color-line-strong` `#c8c4be` |
+| 글자 | `--color-text` `#37352f`, `--color-text-muted` `#5d5b54`, `--color-text-subtle` `#5d5b54`(muted와 같은 값, 제안) |
+| 위험 | `--color-danger` `#991b1b`, `--color-danger-soft` `#fde0ec` |
+| 보조 | `--color-accent` `#4534b3`, `--color-accent-soft` `#e6e0f5` |
+| 원색(`--palette-*`) | `--palette-green-800` `#166534`, `--palette-amber-800` `#92400e`, `--palette-orange-900` `#793400`, `--palette-yellow-100` `#fef7d6`, `--palette-peach-100` `#ffe8d4`, `--palette-sky-100` `#dcecfa`, `--palette-gray-100` `#f0eeec` |
+| 경고 수준 | `--color-alert-none` = green-800, `--color-alert-caution` = orange-900, `--color-alert-caution-bg` = yellow-100(주의 배지·"확인할 점" 카드 바탕), `--color-alert-warning` = `--color-danger` |
+| 처방 유형 칩 바탕 | `--color-type-food-fortification` = peach-100, `--color-type-snack-addition` = yellow-100, `--color-type-ons` = sky-100, `--color-type-dietitian-referral` = `--color-accent-soft`, `--color-type-monitoring-review` = `--color-primary-soft`, `--color-type-texture-modification` = `--color-danger-soft`, `--color-type-other` = gray-100. 유형→토큰 대응은 `features/doctor/labels.ts`의 `PRESCRIPTION_TYPE_TINTS`, 칩 글자는 7종 모두 `--color-text`(4.5:1) |
+| 모서리 | `--radius-sm` 8px, `--radius-md` 8px(sm과 같은 값), `--radius-lg` 12px, `--radius-xl` 14px |
 | 글꼴 | `--font-sans` = `"Noto Sans KR"`(Google Fonts) 뒤에 `system-ui` 계열 대체 |
 | 레이아웃 | `--touch-min` 44px(누를 수 있는 요소의 최소 크기), `--layout-max-width` 480px |
 
@@ -157,7 +160,8 @@ backend/
 
 - `canRecord(badge)`는 `not_recorded`와 `retake`일 때만 참이다. 식후 업로드와 전량 기록이 이 함수를 함께 쓴다.
 - `summarizeOrders(orders)`가 현황 머리글 "완료 x / y · 금식 n"을 만든다. `y`는 `order_status = ordered` 수, `x`는 그중 `recorded` 수, `n`은 `npo` 수다. `cancelled`는 분모에서 빼고 머리글에 적지 않는다(제안).
-- 배지 색(제안): 금식·취소 회색(`neutral`), 완료 `primary`, 재촬영 필요 `danger`, 나머지 `accent`. 미기록과 처리 중은 색으로 구분하지 않는다.
+- 배지 색(제안): 금식·취소 회색(`neutral`), 완료 `primary`, 재촬영 필요 `danger`, 미기록 `outline`, 처리 중 계열(처리 중·기준 사진 대기) `accent`.
+- `Badge` tone은 6종이다(제안): `neutral`(회색), `primary`(주색), `danger`(위험), `accent`(보라, 처리 중·"AI 제안"), `caution`(노랑 바탕·갈색 글자, 경고 수준 "주의"), `outline`(흰 바탕·외곽선, 아직 할 일인 "미기록"). 각 tone의 글자/바탕 조합은 `contrast.test.ts`가 `Badge.module.css`에서 읽어 4.5:1 이상인지 검사한다.
 - `failed`의 재시도 버튼은 화면 ②에 없다(화면 ④ 범위).
 
 ## 동작
