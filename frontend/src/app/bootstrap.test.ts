@@ -124,6 +124,8 @@ describe("bootstrap", () => {
     expect(window.__nutrisightMock).toEqual({
       reset: expect.any(Function),
       finishAll: expect.any(Function),
+      failNext: expect.any(Function),
+      editCardExternally: expect.any(Function),
     });
   });
 

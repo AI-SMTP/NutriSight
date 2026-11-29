@@ -8,10 +8,17 @@
  *   미기록·처리 중·완료·재촬영 필요·완료(전량 거부)가 섞임, 저녁은 기준 사진 없음·모두 미기록.
  *   금식 환자(NS01)는 세 끼 모두 `npo`다. 취소(`cancelled`)는 기본값에 두지 않고 테스트가 주입한다.
  */
+import type { AlertLevel } from "../api/patients";
 import { mealPlanId, type Meal, type Slot } from "../api/provisional";
 import { createClinicalState, type ClinicalOverrides } from "./clinicalFixtures";
 import { applyRecordOverrides, assertKnownIds, mealOrderId } from "./fixtureUtils";
-import { breakfastScenario, dinnerScenario, lunchScenario, type MealScenario } from "./scenarios";
+import {
+  breakfastScenario,
+  dinnerScenario,
+  lunchScenario,
+  type MealScenario,
+  type PhotoSeed,
+} from "./scenarios";
 import type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
 
 export type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
@@ -86,13 +93,36 @@ const D0_MENUS: Readonly<Record<Meal, readonly SlotValues[]>> = {
   ],
 };
 
-const MEALS: readonly Meal[] = ["breakfast", "lunch", "dinner"];
+export const MEALS: readonly Meal[] = ["breakfast", "lunch", "dinner"];
 
 const SCENARIOS: Readonly<Record<Meal, MealScenario>> = {
   breakfast: breakfastScenario,
   lunch: lunchScenario,
   dinner: dinnerScenario,
 };
+
+/**
+ * 경고 시나리오 기본값 (제안, 모의 전용): 끼니가 기록되면 NS03은 caution → warning(상승),
+ * NS10은 warning → caution(오르지 않는 변화). 나머지 환자는 수준 유지다.
+ */
+const DEFAULT_ALERT_SCENARIOS: Readonly<Record<string, AlertLevel>> = {
+  NS03: "warning",
+  NS10: "caution",
+};
+
+/** 사진 씨앗에 파생 필드를 채운다: `updated_at = uploaded_at`, 완료 사진만 `outcome = no_change` */
+function seededPhoto(
+  seed: PhotoSeed,
+  fields: Pick<MockPhoto, "kind" | "meal_plan_id" | "meal_order_id">,
+): MockPhoto {
+  return {
+    ...seed,
+    ...fields,
+    outcome: seed.status === "done" ? "no_change" : null,
+    error: null,
+    updated_at: seed.uploaded_at,
+  };
+}
 
 function buildSlots(meal: Meal): Slot[] {
   return D0_MENUS[meal].map(([menu_name, served_g, energy_kcal, protein_g], index) => ({
@@ -125,10 +155,12 @@ function buildMeal(meal: Meal): { plan: MockPlan; orders: MockOrder[]; photos: M
     post_photo_id: entry.photo?.photo_id ?? null,
   }));
   const postPhotos = entries.flatMap(({ id, entry }): MockPhoto[] =>
-    entry.photo ? [{ ...entry.photo, kind: "post", meal_plan_id: planId, meal_order_id: id }] : [],
+    entry.photo
+      ? [seededPhoto(entry.photo, { kind: "post", meal_plan_id: planId, meal_order_id: id })]
+      : [],
   );
   const baselinePhotos: MockPhoto[] = baseline
-    ? [{ ...baseline, kind: "baseline", meal_plan_id: planId, meal_order_id: null }]
+    ? [seededPhoto(baseline, { kind: "baseline", meal_plan_id: planId, meal_order_id: null })]
     : [];
   const plan: MockPlan = {
     meal_plan_id: planId,
@@ -144,7 +176,9 @@ function buildMeal(meal: Meal): { plan: MockPlan; orders: MockOrder[]; photos: M
 export type OrderOverride = Partial<Omit<MockOrder, "meal_order_id">> | null;
 
 /** 사진 덮어쓰기(ID·종류·끼니·발주 연결은 바꾸지 않는다) */
-export type PhotoOverride = Partial<Pick<MockPhoto, "status" | "stage" | "uploaded_at">>;
+export type PhotoOverride = Partial<
+  Pick<MockPhoto, "status" | "stage" | "uploaded_at" | "outcome" | "error" | "updated_at">
+>;
 
 /** 배식 계획 덮어쓰기(기준 사진 유무) */
 export type PlanOverride = Partial<Pick<MockPlan, "baseline_photo_id">>;
@@ -156,6 +190,10 @@ export interface StateOverrides {
   plans?: Readonly<Record<string, PlanOverride>>;
   /** 환자·추천·처방 상태 부분 덮어쓰기(생성 실패 주입 `failGeneration` 포함) */
   clinical?: ClinicalOverrides;
+  /** 경고 시나리오 전체 교체. `{}`이면 모든 환자가 수준 유지다 */
+  alertScenarios?: Readonly<Record<string, AlertLevel>>;
+  /** 섭취 추정 실패 주입 환자 ID 목록 */
+  failNext?: readonly string[];
 }
 
 function applyOrderOverrides(
@@ -195,6 +233,10 @@ export function createInitialState(options: { overrides?: StateOverrides } = {})
   const meals = MEALS.map(buildMeal);
   const overrides = options.overrides ?? {};
   const fixtureOrders = meals.flatMap((m) => m.orders);
+  const patientIds = PATIENTS.map((p) => p.patient_id);
+  const alertScenarios = overrides.alertScenarios ?? DEFAULT_ALERT_SCENARIOS;
+  const failNext = overrides.failNext ?? [];
+  assertKnownIds("환자", [...Object.keys(alertScenarios), ...failNext], patientIds);
   return {
     demoDate: DEMO_DATE,
     patients: PATIENTS,
@@ -218,5 +260,7 @@ export function createInitialState(options: { overrides?: StateOverrides } = {})
       orderIds: fixtureOrders.map((o) => o.meal_order_id),
       overrides: overrides.clinical,
     }),
+    alertScenarios: { ...alertScenarios },
+    failNext: [...failNext],
   };
 }

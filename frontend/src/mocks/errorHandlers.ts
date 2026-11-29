@@ -61,4 +61,6 @@ export const errorHandlers = {
   regenerate: errorHandler("post", "/api/patients/:id/recommendation/regenerate"),
   createPrescription: errorHandler("post", "/api/patients/:id/prescriptions"),
   prescriptions: errorHandler("get", "/api/patients/:id/prescriptions"),
+  photos: errorHandler("get", "/api/photos"),
+  retry: errorHandler("post", "/api/photos/:id/retry"),
 } as const;

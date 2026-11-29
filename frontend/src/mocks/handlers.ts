@@ -8,6 +8,9 @@
  *   순수 함수로 조회·전이하고, 쓰기가 성공하면 결과 이벤트를 `eventBus.publishSystem`으로 차례로 발행한다.
  * - 식후 사진·기준 사진 저장이 성공하면 처리 단계 런타임(`runtime.ts`)에 넘긴다. 단계 진행과
  *   `photo.status_changed` 발행, 기준 사진 재처리 규칙은 런타임이 맡는다.
+ * - 사진 목록·재시도(`docs/specs/photo-pipeline.md` 'HTTP API')와 전량 기록의 끼니 기록 반영은 `mealActions.ts`의
+ *   순수 함수로 계산한다. 재시도는 `queued` 커밋 → 상태 이벤트 발행 → 작업 등록 → 202 순서이고, 전량 기록은
+ *   저장 → `intake.updated` → (`alert.changed`) → (상승이면) 상승 훅 → 200 순서다(응답은 훅을 기다리지 않는다).
  */
 import {
   http,
@@ -35,13 +38,9 @@ import {
   patientPrescriptions,
 } from "./clinicalQueries";
 import { validateTrendDays } from "./clinicalValidation";
-import {
-  acceptPostPhoto,
-  findPlan,
-  recordStaffZero,
-  registerBaseline,
-  toMealDetail,
-} from "./operations";
+import { listPhotoViews, recordStaffZeroOutcome, retryPhoto } from "./mealActions";
+import { acceptPostPhoto, findPlan, registerBaseline, toMealDetail } from "./operations";
+import { validatePathId, validatePhotoQuery } from "./photoValidation";
 import {
   CONFLICT_DETAIL,
   INVALID_DETAIL,
@@ -49,10 +48,10 @@ import {
   PLAN_NOT_FOUND_DETAIL,
   detailResponse as detail,
 } from "./errorHandlers";
-import { eventBus } from "./eventBus";
 import { currentMockRuntime } from "./runtime";
 import { mockState } from "./state";
 import type { MockState } from "./types";
+import { saveAndPublish, type WriteFailure } from "./writeResult";
 
 export { errorHandlers } from "./errorHandlers";
 
@@ -65,21 +64,24 @@ function isStaffZeroReason(value: unknown): value is StaffZeroReason {
 const invalid = () => detail(422, INVALID_DETAIL);
 
 /**
- * 쓰기 결과. `Outcome`(상태 전이)과 `ClinicalResult`(임상 쓰기)가 모두 이 모양에 맞는다.
- * 실패는 `status`와 선택 `detail`, 성공은 선택 `events`를 담는다.
+ * 쓰기 결과. `Outcome`(상태 전이)과 `WriteOutcome`(이벤트를 싣는 쓰기)이 모두 이 모양에 맞는다.
+ * 성공은 `events`가 선택이고, 실패는 `WriteFailure`다.
  */
-type WriteResult<T> =
-  | { ok: true; state: MockState; value: T; events?: readonly SystemEvent[] }
-  | { ok: false; status: number; detail?: unknown };
+type HandlerOutcome<T> =
+  { ok: true; state: MockState; value: T; events?: readonly SystemEvent[] } | WriteFailure;
 
 /**
  * 상태 전이를 적용하고 결과를 응답으로 바꾼다. 실패면 상태를 바꾸지 않고 `detail`(없으면 상태 코드별 기본 문구)로 답한다.
- * 성공이면 상태를 저장한 뒤 `events`를 차례로 발행하고 `after`를 부른다(바뀌기 전 상태를 함께 받는다).
+ * 성공이면 상태를 저장한 뒤 `events`를 차례로 발행하고 `after`를 부른다(응답 값, 바뀌기 전 상태, 성공 결과 전체를 받는다).
  */
-function commit<T extends object>(
-  run: (state: MockState) => WriteResult<T>,
+function commit<R extends HandlerOutcome<object>>(
+  run: (state: MockState) => R,
   successStatus: number,
-  after?: (value: T, before: MockState) => void,
+  after?: (
+    value: Extract<R, { ok: true }>["value"],
+    before: MockState,
+    success: Extract<R, { ok: true }>,
+  ) => void,
 ): Response {
   const before = mockState.get();
   const outcome = run(before);
@@ -87,9 +89,8 @@ function commit<T extends object>(
     const fallback = outcome.status === 404 ? NOT_FOUND_DETAIL : CONFLICT_DETAIL;
     return detail(outcome.status, outcome.detail ?? fallback);
   }
-  mockState.update(() => outcome.state);
-  for (const event of outcome.events ?? []) eventBus.publishSystem(event);
-  after?.(outcome.value, before);
+  saveAndPublish(outcome.state, outcome.events ?? []);
+  after?.(outcome.value, before, outcome as Extract<R, { ok: true }>);
   return HttpResponse.json(outcome.value, { status: successStatus });
 }
 
@@ -159,6 +160,28 @@ function jsonWrite(
     return commit((state) => op(state, params.id, body), status);
   };
 }
+
+/** 화면 ④ 사진 목록·재시도 */
+const photoHandlers: HttpHandler[] = [
+  http.get("/api/photos", ({ request }) => {
+    const query = validatePhotoQuery(new URL(request.url).searchParams);
+    if (!query.ok) return detail(422, query.detail);
+    const state = mockState.get();
+    const plan = findPlan(state, query.value.date, query.value.meal);
+    if (!plan) return detail(404, PLAN_NOT_FOUND_DETAIL);
+    return HttpResponse.json(listPhotoViews(state, plan));
+  }),
+
+  http.post<{ id: string }>("/api/photos/:id/retry", ({ params }) => {
+    const photoId = validatePathId("photo_id", params.id);
+    if (!photoId.ok) return detail(422, photoId.detail);
+    return commit(
+      (state) => retryPhoto(state, photoId.value, now()),
+      202,
+      (value) => currentMockRuntime().photoRetried(value.photo_id),
+    );
+  }),
+];
 
 /** 환자·추천·처방 엔드포인트 10개 */
 const clinicalHandlers: HttpHandler[] = [
@@ -242,8 +265,15 @@ export const handlers: HttpHandler[] = [
     const reason =
       typeof body === "object" && body !== null && "reason" in body ? body.reason : null;
     if (!isStaffZeroReason(reason)) return invalid();
-    return commit((state) => recordStaffZero(state, { mealOrderId: params.id, reason }), 200);
+    return commit(
+      (state) => recordStaffZeroOutcome(state, { mealOrderId: params.id, reason }),
+      200,
+      (_value, _before, success) => {
+        if (success.levelChange === "rose") currentMockRuntime().riseHook(success.patientId);
+      },
+    );
   }),
 
+  ...photoHandlers,
   ...clinicalHandlers,
 ];

@@ -60,7 +60,8 @@ const PRESCRIPTION_TYPES: ReadonlySet<unknown> = new Set<PrescriptionType>([
 type Loc = readonly (string | number)[];
 type Record_ = Readonly<Record<string, unknown>>;
 
-function issue(type: string, loc: Loc, msg: string, input: unknown): ValidationIssue {
+/** FastAPI 기본 검증 오류 한 건을 만든다(사진 조회·경로 검사기도 쓴다) */
+export function issue(type: string, loc: Loc, msg: string, input: unknown): ValidationIssue {
   return { type, loc: [...loc], msg, input };
 }
 

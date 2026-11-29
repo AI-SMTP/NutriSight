@@ -1,6 +1,7 @@
 /**
- * 화면 ③④ 임상 모의 상태의 전이 순수 함수: 모의 시계, 추천 카드·처방 쓰기, 끼니 기록 반영.
- * 조회 함수는 `clinicalQueries.ts`, 요청 검사기는 `clinicalValidation.ts`에 있다.
+ * 화면 ③④ 임상 모의 상태의 전이 순수 함수: 모의 시계, 추천 카드·처방 쓰기, 끼니 기록 넣기.
+ * 끼니 기록 반영·자동 추천·외부 카드 수정은 `clinicalOutcome.ts`, 조회 함수는 `clinicalQueries.ts`,
+ * 요청 검사기는 `clinicalValidation.ts`에 있다.
  *
  * - 정본: `docs/specs/patient-recommendation-api.md`('일별 섭취 규칙', '낙관적 잠금과 카드 수정',
  *   '추천 생성', 이벤트 표). 필드 이름·상태 값은 `docs/data-model.md`를 따른다.
@@ -21,16 +22,15 @@ import {
   type Validated,
 } from "./clinicalValidation";
 import { NOT_FOUND_DETAIL } from "./errorHandlers";
-import type { Outcome } from "./operations";
+import { withoutFirst } from "./fixtureUtils";
 import type { MealIntake, MockClinical, MockState } from "./types";
+import type { WriteFailure, WriteSuccess } from "./writeResult";
 
 /**
  * 임상 쓰기 결과. `operations.ts`의 `Outcome`에 발행할 이벤트(성공)와 응답 `detail`(실패)을 더한 모양이라
  * 핸들러의 `commit` 하나가 둘 다 처리한다. 422는 요청 검증 실패다.
  */
-export type ClinicalResult<T> =
-  | (Extract<Outcome<T>, { ok: true }> & { readonly events: readonly SystemEvent[] })
-  | { readonly ok: false; readonly status: 404 | 409 | 422; readonly detail: unknown };
+export type ClinicalResult<T> = WriteSuccess<T> | (WriteFailure & { readonly detail: unknown });
 
 type Failure = Extract<ClinicalResult<never>, { ok: false }>;
 
@@ -46,7 +46,7 @@ function unprocessable(failed: Extract<Validated<unknown>, { ok: false }>): Fail
 }
 
 /** 성공 결과: 상태를 저장하고 이벤트 하나를 발행한다 */
-function succeed<T>(state: MockState, value: T, event: SystemEvent): ClinicalResult<T> {
+export function succeed<T>(state: MockState, value: T, event: SystemEvent): ClinicalResult<T> {
   return { ok: true, state, value, events: [event] };
 }
 
@@ -73,13 +73,13 @@ function nextId(state: MockState, prefix: "rec" | "rx"): [MockState, string] {
   return [withClinical(state, { idSeq: seq + 1 }), `${prefix}_mock_${seq}`];
 }
 
-function withClinical(state: MockState, patch: Partial<MockClinical>): MockState {
+export function withClinical(state: MockState, patch: Partial<MockClinical>): MockState {
   return { ...state, clinical: { ...state.clinical, ...patch } };
 }
 
 // ── 쓰기 ──────────────────────────────────────────────────────────────────
 
-function updateCard(state: MockState, card: Recommendation): MockState {
+export function updateCard(state: MockState, card: Recommendation): MockState {
   return withClinical(state, {
     recommendations: state.clinical.recommendations.map((r) =>
       r.recommendation_id === card.recommendation_id ? card : r,
@@ -102,12 +102,8 @@ function editableCard(
 
 /** 생성 실패 주입을 하나 소모한다. 그 환자가 목록에 없으면 `null` */
 function consumeFailure(state: MockState, patientId: string): MockState | null {
-  const list = state.clinical.failGeneration;
-  const index = list.indexOf(patientId);
-  if (index < 0) return null;
-  return withClinical(state, {
-    failGeneration: [...list.slice(0, index), ...list.slice(index + 1)],
-  });
+  const failGeneration = withoutFirst(state.clinical.failGeneration, patientId);
+  return failGeneration === null ? null : withClinical(state, { failGeneration });
 }
 
 /**
@@ -161,6 +157,36 @@ function mergeDoctorEdit(card: Recommendation, inputs: readonly ItemInput[]): Re
   });
 }
 
+/**
+ * 카드 항목 수정 저장 공통부: 모의 시계를 한 칸 진행하고 `last_modified_by`·`thread_id: null`·`updated_at`을
+ * 갱신해 카드를 교체한 뒤 `recommendation.updated`를 낸다. 의사 PATCH와 개발 전역의 외부 수정이 함께 쓴다.
+ */
+export function saveEditedCard(
+  state: MockState,
+  card: Recommendation,
+  items: RecommendationItem[],
+  modifiedBy: "doctor" | "agent",
+): ClinicalResult<Recommendation> {
+  const [next, at] = tick(state);
+  const updated: Recommendation = {
+    ...card,
+    items,
+    last_modified_by: modifiedBy,
+    thread_id: null,
+    updated_at: at,
+  };
+  return succeed(updateCard(next, updated), updated, {
+    name: "recommendation.updated",
+    data: {
+      recommendation_id: card.recommendation_id,
+      patient_id: card.patient_id,
+      modified_by: modifiedBy,
+      thread_id: null,
+      at,
+    },
+  });
+}
+
 /** `PATCH /api/recommendations/{id}`: 422(검증) → 404 → 409 `not_editable` → 409 `stale` */
 export function patchRecommendation(
   state: MockState,
@@ -172,24 +198,7 @@ export function patchRecommendation(
   const editable = editableCard(state, recId, parsed.value.expected_updated_at);
   if (!editable.ok) return editable;
   const { card } = editable;
-  const [next, at] = tick(state);
-  const updated: Recommendation = {
-    ...card,
-    items: mergeDoctorEdit(card, parsed.value.items),
-    last_modified_by: "doctor",
-    thread_id: null,
-    updated_at: at,
-  };
-  return succeed(updateCard(next, updated), updated, {
-    name: "recommendation.updated",
-    data: {
-      recommendation_id: recId,
-      patient_id: card.patient_id,
-      modified_by: "doctor",
-      thread_id: null,
-      at,
-    },
-  });
+  return saveEditedCard(state, card, mergeDoctorEdit(card, parsed.value.items), "doctor");
 }
 
 function savePrescription(

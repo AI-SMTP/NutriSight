@@ -1,4 +1,4 @@
-// 모의 픽스처가 함께 쓰는 도우미: 발주 ID 조립과 테스트 주입값 덮어쓰기 규칙.
+// 모의 픽스처와 주입 표시가 함께 쓰는 도우미: 발주 ID 조립, 테스트 주입값 덮어쓰기 규칙, 주입 표시 소모.
 // `fixtures.ts`와 `clinicalFixtures.ts`가 모두 가져오므로 둘 중 어느 쪽도 가져오지 않는다(순환 방지).
 import type { Meal } from "../api/provisional";
 
@@ -18,6 +18,13 @@ export function assertKnownIds(
   if (unknown.length > 0) {
     throw new Error(`픽스처에 없는 ${label} ID: ${unknown.join(", ")}`);
   }
+}
+
+/** 목록에서 `id`와 같은 첫 항목을 뺀 새 목록. `id`가 없거나 목록에 없으면 `null` */
+export function withoutFirst(list: readonly string[], id: string | null): string[] | null {
+  const index = id === null ? -1 : list.indexOf(id);
+  if (index < 0) return null;
+  return [...list.slice(0, index), ...list.slice(index + 1)];
 }
 
 /** ID별 값 표에 덮어쓰기를 얹는다. 같은 ID는 교체하고, `null`이면 뺀다. 새 객체를 돌려준다 */

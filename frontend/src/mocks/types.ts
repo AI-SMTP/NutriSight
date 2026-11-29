@@ -3,6 +3,7 @@ import type {
   Meal,
   OrderStatus,
   PhotoKind,
+  PhotoOutcome,
   PhotoStage,
   PhotoStatus,
   RecordStatus,
@@ -11,6 +12,7 @@ import type {
 } from "../api/provisional";
 import type {
   Alert,
+  AlertLevel,
   DailyIntake,
   PatientDetail,
   Prescription,
@@ -44,7 +46,7 @@ export interface MockOrder {
   readonly post_photo_id: string | null;
 }
 
-/** `photos` 중 화면 ①②가 쓰는 필드 */
+/** `photos` 중 화면 ①②④가 쓰는 필드 */
 export interface MockPhoto {
   readonly photo_id: string;
   readonly kind: PhotoKind;
@@ -53,7 +55,13 @@ export interface MockPhoto {
   readonly meal_order_id: string | null;
   readonly status: PhotoStatus;
   readonly stage: PhotoStage | null;
+  /** 처리 결과. `done`일 때만 값이 있다 */
+  readonly outcome: PhotoOutcome | null;
+  /** 실패 사유(`"<단계>: <사유>"`). `failed`일 때만 값이 있다 */
+  readonly error: string | null;
   readonly uploaded_at: string;
+  /** 마지막 상태 변경 시각(처음에는 `uploaded_at`) */
+  readonly updated_at: string;
 }
 
 /** 끼니 기록 한 건의 섭취량(`meal_orders.energy_kcal_est`·`protein_g_est`) */
@@ -98,4 +106,8 @@ export interface MockState {
   readonly nextPhotoSeq: number;
   /** 환자·추천·처방 상태 */
   readonly clinical: MockClinical;
+  /** 경고 시나리오(모의 전용): 그 환자의 끼니가 기록되면 옮겨 갈 판정 수준. 없는 환자는 수준 유지 */
+  readonly alertScenarios: Readonly<Record<string, AlertLevel>>;
+  /** 다음 섭취 추정을 실패시킬 환자 ID 목록(한 번 쓰면 하나 소모) */
+  readonly failNext: readonly string[];
 }

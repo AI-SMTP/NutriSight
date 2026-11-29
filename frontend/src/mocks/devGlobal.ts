@@ -4,13 +4,21 @@
  * - 정본: `docs/specs/frontend-shell-upload.md` 'finishAll과 reset'(E2E 단계 제어·E2E 시작 데이터 고정).
  * - `reset()`: 모의 상태를 픽스처 초기값으로 되돌린다(런타임 타이머도 취소된다).
  * - `finishAll()`: 현재 런타임의 작업 전부를 종료 상태까지 진행한다(E2E가 단계 타이머와 경쟁하지 않게 하는 계약).
+ * - `failNext(patientId)`: 그 환자의 다음 섭취 추정을 한 번 실패시킨다(`reset()`이 비운다). 모르는 환자 ID면 던진다.
+ * - `editCardExternally(patientId)`: 그 환자의 `active` 카드를 외부에서 고친 것처럼 바꾸고
+ *   `recommendation.updated`를 발행한다(stale 시연). 카드가 없으면 아무것도 하지 않는다 (제안).
  */
+import { editCardExternally } from "./clinicalOutcome";
 import { currentMockRuntime, type MockRuntimeOptions } from "./runtime";
+import { assertKnownIds } from "./fixtureUtils";
 import { mockState } from "./state";
+import { saveAndPublish } from "./writeResult";
 
 export interface NutrisightMockControls {
   reset(): void;
   finishAll(): void;
+  failNext(patientId: string): void;
+  editCardExternally(patientId: string): void;
 }
 
 declare global {
@@ -25,6 +33,18 @@ export function createMockControls(): NutrisightMockControls {
   return {
     reset: () => mockState.reset(),
     finishAll: () => currentMockRuntime().finishAll(),
+    failNext: (patientId) => {
+      assertKnownIds(
+        "환자",
+        [patientId],
+        mockState.get().patients.map((p) => p.patient_id),
+      );
+      mockState.update((s) => ({ ...s, failNext: [...s.failNext, patientId] }));
+    },
+    editCardExternally: (patientId) => {
+      const result = editCardExternally(mockState.get(), patientId);
+      if (result?.ok) saveAndPublish(result.state, result.events);
+    },
   };
 }
 

@@ -10,6 +10,7 @@ import {
 } from "../api/provisional";
 import { jpegBlob } from "../test/apiError";
 import { useNodeFileForMultipart } from "../test/nodeFile";
+import { resetSteady } from "../test/mockReset";
 import { eventBus } from "./eventBus";
 import { DEMO_DATE, mealOrderId } from "./fixtures";
 import { installMockRuntime as install } from "./runtime";
@@ -35,6 +36,7 @@ let events: PhotoStatusChangedEvent[] = [];
 let unsubscribe: () => void = () => undefined;
 
 beforeEach(() => {
+  resetSteady();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   events = [];
   unsubscribe = eventBus.subscribe((event) => {
@@ -196,7 +198,7 @@ describe("기준 사진 등록·교체(모의 핸들러 테스트)", () => {
   });
 
   it("교체 때 실패(failed) 사진도 queued부터 다시 처리한다", async () => {
-    mockState.reset({
+    resetSteady({
       photos: { fx_lunch_NS02: { status: "failed", stage: "intake" } },
       orders: { [mealOrderId("NS02", DEMO_DATE, "lunch")]: { record_status: "failed" } },
     });
@@ -260,7 +262,7 @@ describe("기준 사진 등록·교체(모의 핸들러 테스트)", () => {
   });
 
   it("최초 등록은 이미 끝난 사진을 다시 처리하지 않는다(계획 overrides로 기준 사진 제거)", async () => {
-    mockState.reset({ plans: { [LUNCH_PLAN]: { baseline_photo_id: null } } });
+    resetSteady({ plans: { [LUNCH_PLAN]: { baseline_photo_id: null } } });
     install({ stepDelayMs: 0 });
     const photoId = await upload("NS03");
 
@@ -376,7 +378,7 @@ describe("수동 모드와 finishAll()", () => {
   });
 
   it("같은 끼니의 waiting_baseline 사진은 finishAll() 뒤에도 그대로다", async () => {
-    mockState.reset({ photos: { fx_lunch_NS09: { status: "waiting_baseline", stage: null } } });
+    resetSteady({ photos: { fx_lunch_NS09: { status: "waiting_baseline", stage: null } } });
     const runtime = install({ stepDelayMs: STEP_MS, manualSteps: true });
     const photoId = await upload("NS03");
 
@@ -404,7 +406,7 @@ describe("런타임 정리", () => {
     const runtime = install({ stepDelayMs: STEP_MS });
     const before = await upload("NS03");
     expect(vi.getTimerCount()).toBe(1);
-    mockState.reset();
+    resetSteady();
     expect(vi.getTimerCount()).toBe(0);
     events = [];
 
