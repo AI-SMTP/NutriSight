@@ -24,6 +24,11 @@ body {
   background: var(--color-surface);
 }
 
+/* 화면 ③④(AppLayout의 data-layout="desk")는 PC 너비로 넓힌다. ①②의 480px는 그대로 둔다. */
+#root:has([data-layout="desk"]) {
+  max-width: var(--layout-max-width-desk);
+}
+
 button,
 input,
 select {

@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
+import { createMockConnect } from "../test/mockConnect";
 import { renderRoute } from "../test/renderRoute";
 import { App } from "./App";
 
@@ -22,6 +23,10 @@ describe("AppRoutes", () => {
     ["/baseline/", "기준 식전 사진", "영양사"],
     ["/Post-Meal", "식후 사진", "요양보호사"],
     ["/camera-check/", "촬영 확인", null],
+    ["/doctor", "환자별 대시보드", "의사"],
+    ["/doctor/NS03", "환자별 대시보드", "의사"],
+    ["/status", "처리 상태", null],
+    ["/Doctor/", "환자별 대시보드", "의사"],
   ])("%s는 제목 %s와 역할 배지 %s를 상단에 보여 준다", (path, title, role) => {
     renderRoute(path);
 
@@ -55,5 +60,47 @@ describe("AppRoutes", () => {
     renderRoute("/nowhere");
 
     expect(screen.getByRole("heading", { level: 1, name: "역할 선택" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/doctor", "환자를 고르세요"],
+    ["/doctor/NS03", "환자를 고르세요"],
+  ])("%s는 lazy로 불러온 의사 화면 골격을 보여 준다", async (path, text) => {
+    renderRoute(path);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "환자 목록" })).toBeInTheDocument();
+  });
+
+  it("/status는 lazy로 불러온 처리 상태 화면 골격을 보여 준다", async () => {
+    renderRoute("/status");
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "시스템 처리 상태" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["/doctor", "/status"])(
+    "%s의 data-events-state는 open 전 connecting, open 뒤 open이다",
+    async (path) => {
+      const mock = createMockConnect();
+      const { container } = renderRoute(path, mock.connect);
+
+      const desk = container.querySelector("[data-events-state]");
+      expect(desk).toHaveAttribute("data-events-state", "connecting");
+      act(() => mock.open());
+      expect(desk).toHaveAttribute("data-events-state", "open");
+    },
+  );
+
+  it.each([
+    ["/doctor", "desk"],
+    ["/status", "desk"],
+    ["/baseline", "mobile"],
+    ["/", "mobile"],
+  ])("%s의 상단 레이아웃 표시는 %s다", (path, layout) => {
+    const { container } = renderRoute(path);
+
+    expect(container.querySelector("[data-layout]")).toHaveAttribute("data-layout", layout);
   });
 });

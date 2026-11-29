@@ -21,6 +21,19 @@
   --color-accent: #3730a3;
   --color-accent-soft: #eef2ff;
 
+  /* 데스크 화면(③④) 의미 색. 원색은 `--palette-*`에 두고 의미 토큰은 var()로 가리킨다.
+     기본 색(위 14개)은 contrast.test.ts가 개수를 세므로 새 원색을 `--color-*` hex로 늘리지 않는다. */
+  --palette-green-800: #166534;
+  --palette-amber-800: #92400e;
+  /* 경고 수준(없음·주의·경고) 글자 색. 표면·배경 위 4.5:1 */
+  --color-alert-none: var(--palette-green-800);
+  --color-alert-caution: var(--palette-amber-800);
+  --color-alert-warning: var(--color-danger);
+  /* 섭취 추이 차트: 섭취 % 선, 100% 기준선, 처방 확정 날짜 표시선. 표면 위 3:1 */
+  --color-chart-line: var(--color-primary);
+  --color-chart-baseline: var(--color-text-subtle);
+  --color-chart-prescription: var(--color-accent);
+
   /* 모서리 */
   --radius-sm: 8px;
   --radius-md: 10px;
@@ -33,4 +46,7 @@
   /* 레이아웃·터치 */
   --touch-min: 44px;
   --layout-max-width: 480px;
+  /* 화면 ③④ PC 본문 최대 너비. ③의 3열 분기점은 1024px이다(CSS 변수는 미디어 쿼리 조건에 쓸 수 없어
+     각 CSS 모듈에 `@media (min-width: 1024px)`로 직접 적는다). */
+  --layout-max-width-desk: 1280px;
 }

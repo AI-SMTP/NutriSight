@@ -71,3 +71,54 @@ describe("화면 ①② 레이아웃의 SSE 연결", () => {
     expect(mock.connect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("화면 ③④ 레이아웃의 SSE 연결", () => {
+  it.each(["/doctor", "/doctor/NS03", "/status"])("%s에 들어가면 연결을 한 번 연다", (path) => {
+    const { mock } = renderWithNavigator(path);
+
+    expect(mock.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["/doctor", "/status", "처리 상태"],
+    ["/status", "/doctor/NS03", "환자별 대시보드"],
+    ["/doctor", "/doctor/NS03", "환자별 대시보드"],
+  ])("%s에서 %s로 이동해도 연결을 유지한다", async (from, to, title) => {
+    const { mock, go } = renderWithNavigator(from);
+
+    await go(to);
+
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(mock.connect).toHaveBeenCalledTimes(1);
+    expect(mock.closeCount()).toBe(0);
+  });
+
+  it.each([
+    ["/doctor", "/", "역할 선택"],
+    ["/status", "/", "역할 선택"],
+    ["/doctor/NS03", "/baseline", "기준 식전 사진"],
+    ["/status", "/baseline", "기준 식전 사진"],
+  ])("%s에서 %s로 가면 ③④ 연결을 한 번 닫는다", async (from, to, title) => {
+    const { mock, go } = renderWithNavigator(from);
+
+    await go(to);
+
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(mock.connections[0]?.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("화면 ③ 환자 전환", () => {
+  // 후속 화면은 환자 목록을 유지한 채 환자별 본문만 바꾼다. 두 경로가 같은 페이지 인스턴스를 쓰는지 고정한다.
+  it("/doctor와 /doctor/:patientId 사이를 오가도 페이지를 다시 마운트하지 않는다", async () => {
+    const { go } = renderWithNavigator("/doctor");
+    const list = await screen.findByRole("region", { name: "환자 목록" });
+
+    await go("/doctor/NS03");
+    expect(screen.getByRole("region", { name: "환자 목록" })).toBe(list);
+    await go("/doctor/NS07");
+    expect(screen.getByRole("region", { name: "환자 목록" })).toBe(list);
+    await go("/doctor");
+    expect(screen.getByRole("region", { name: "환자 목록" })).toBe(list);
+  });
+});
