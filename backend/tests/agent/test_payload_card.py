@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -30,10 +29,12 @@ from app.recommender.agent.graph import (
     build_card_agent,
 )
 from app.recommender.agent.tools import PatientScope, build_read_tools
+from app.recommender.agent_generator import CARD_REQUEST
 from app.recommender.generator_types import GeneratedCard
 from app.services.fake_patient_data import ALT_SUMMARY_ON, PATIENT_WITH_TIE
 from app.services.item_rules import validate_generated_card
 from app.services.ports import AddedBy, PrescriptionType
+from tests.agent.card_replies import CARD_JSON, card_replies
 from tests.agent.payloads import (
     MockAnthropic,
     Reply,
@@ -41,44 +42,13 @@ from tests.agent.payloads import (
     mocked_real_model,
     section_bytes,
     text,
-    text_reply,
     tool_reply,
     tool_use,
 )
 from tests.agent.support import DRAFT_TOOL, SEARCH_TOOL, SUMMARY_TOOL, make_scope
 from tests.jobs.support import TIMEOUT
 
-CARD_QUESTION = "이 환자의 추천 카드를 만들어 줘"
-CARD_JSON: dict[str, Any] = {
-    "items": [
-        {
-            "item_id": "rx1",
-            "type": "food_fortification",
-            "title": "식사 강화 7일",
-            "detail": "단백질 반찬 강화",
-            "duration_days": 7,
-            "review_date": "2026-12-03",
-            "evidence": [{"doc_id": "kdris-2020", "section": "3.2"}],
-        },
-        {
-            "item_id": "rx2",
-            "type": "monitoring_review",
-            "title": "섭취 재평가",
-            "detail": "",
-            "duration_days": None,
-            "review_date": None,
-            "evidence": [],
-        },
-    ],
-    "cautions": ["의료진 확인이 필요합니다"],
-}
 FORBIDDEN_TOOL_CHOICES = {"any", "tool"}
-
-
-def card_replies() -> tuple[Reply, ...]:
-    """요약 조회 → 카드 JSON 본문."""
-    final = text_reply("sig-2", json.dumps(CARD_JSON, ensure_ascii=False))
-    return (tool_reply("sig-1", ("toolu_1", SUMMARY_TOOL, {"days": 7})), final)
 
 
 async def run_card_agent(
@@ -88,7 +58,7 @@ async def run_card_agent(
     model, mock = mocked_real_model(card_replies() if replies is None else replies)
     agent = build_card_agent(model, scope)
     async with asyncio.timeout(TIMEOUT):
-        state = await agent.ainvoke({"messages": [HumanMessage(CARD_QUESTION)]})
+        state = await agent.ainvoke({"messages": [HumanMessage(CARD_REQUEST)]})
     return state, mock
 
 
@@ -189,7 +159,7 @@ async def test_tool_strategy_forces_tool_choice_any() -> None:
         response_format=ToolStrategy(CardOutput),
     )
     async with asyncio.timeout(TIMEOUT):
-        await agent.ainvoke({"messages": [HumanMessage(CARD_QUESTION)]})
+        await agent.ainvoke({"messages": [HumanMessage(CARD_REQUEST)]})
 
     assert mock.bodies[0]["tool_choice"]["type"] == "any"
 
@@ -219,7 +189,7 @@ async def test_card_agent_stops_at_recursion_limit() -> None:
 
     async with asyncio.timeout(TIMEOUT):
         with pytest.raises(GraphRecursionError, match=f"Recursion limit of {RECURSION_LIMIT} "):
-            await agent.ainvoke({"messages": [HumanMessage(CARD_QUESTION)]})
+            await agent.ainvoke({"messages": [HumanMessage(CARD_REQUEST)]})
     assert len(mock.raw) == RECURSION_LIMIT // 2
 
 
