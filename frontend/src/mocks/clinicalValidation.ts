@@ -20,6 +20,8 @@ export interface ValidationIssue {
   readonly loc: readonly (string | number)[];
   readonly msg: string;
   readonly input: unknown;
+  /** 제약 값(pydantic `string_too_short`의 `min_length` 등). 없는 오류는 키가 없다 */
+  readonly ctx?: Readonly<Record<string, number>>;
 }
 
 export type Validated<T> =
@@ -60,22 +62,41 @@ const PRESCRIPTION_TYPES: ReadonlySet<unknown> = new Set<PrescriptionType>([
 type Loc = readonly (string | number)[];
 type Record_ = Readonly<Record<string, unknown>>;
 
-/** FastAPI 기본 검증 오류 한 건을 만든다(사진 조회·경로 검사기도 쓴다) */
-export function issue(type: string, loc: Loc, msg: string, input: unknown): ValidationIssue {
-  return { type, loc: [...loc], msg, input };
+/** FastAPI 기본 검증 오류 한 건을 만든다(사진 조회·경로 검사기·대화 질문 검사기도 쓴다) */
+export function issue(
+  type: string,
+  loc: Loc,
+  msg: string,
+  input: unknown,
+  ctx?: Readonly<Record<string, number>>,
+): ValidationIssue {
+  return ctx === undefined
+    ? { type, loc: [...loc], msg, input }
+    : { type, loc: [...loc], msg, input, ctx };
 }
 
-function isRecord(value: unknown): value is Record_ {
+/** 문자열이 아닌 값의 `string_type` 오류 */
+export function stringTypeIssue(value: unknown, loc: Loc): ValidationIssue {
+  return issue("string_type", loc, "Input should be a valid string", value);
+}
+
+/** 배열이 아닌 객체인지(본문·항목 검사의 첫 판정, 대화 질문 검사기도 쓴다) */
+export function isRecord(value: unknown): value is Record_ {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 허용 키 밖의 키는 `extra_forbidden`, 빠진 필수 키는 `missing` */
-function checkKeys(value: Record_, allowed: readonly string[], loc: Loc): ValidationIssue[] {
-  const extra = Object.keys(value)
+/** 허용 키 밖의 키마다 `extra_forbidden` (키 순서) */
+export function extraKeys(value: Record_, allowed: readonly string[], loc: Loc): ValidationIssue[] {
+  return Object.keys(value)
     .filter((key) => !allowed.includes(key))
     .map((key) =>
       issue("extra_forbidden", [...loc, key], "Extra inputs are not permitted", value[key]),
     );
+}
+
+/** 허용 키 밖의 키는 `extra_forbidden`, 빠진 필수 키는 `missing` */
+function checkKeys(value: Record_, allowed: readonly string[], loc: Loc): ValidationIssue[] {
+  const extra = extraKeys(value, allowed, loc);
   const missing = allowed
     .filter((key) => !Object.hasOwn(value, key))
     .map((key) => issue("missing", [...loc, key], "Field required", value));
@@ -83,8 +104,7 @@ function checkKeys(value: Record_, allowed: readonly string[], loc: Loc): Valida
 }
 
 function checkText(value: unknown, loc: Loc, min: number, max: number): ValidationIssue[] {
-  if (typeof value !== "string")
-    return [issue("string_type", loc, "Input should be a valid string", value)];
+  if (typeof value !== "string") return [stringTypeIssue(value, loc)];
   if (value.length < min || value.length > max) {
     return [issue("value_error", loc, `Value error, ${min}~${max}자여야 한다`, value)];
   }

@@ -15,11 +15,6 @@ export function formatDecimal(value: number, signed = false): string {
   return signed && value > 0 ? `+${text}` : text;
 }
 
-/** `YYYY-MM-DDTHH:MM…` → `YYYY-MM-DD HH:MM` */
-export function formatStamp(iso: string): string {
-  return iso.slice(0, 16).replace("T", " ");
-}
-
 /** 기간 `시작 ~ 끝`. 한쪽이라도 없으면 "기록 없음" */
 export function formatPeriod(start: string | null, end: string | null): string {
   return start === null || end === null ? DOCTOR_MESSAGES.noRecord : `${start} ~ ${end}`;

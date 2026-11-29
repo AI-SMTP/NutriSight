@@ -1,5 +1,5 @@
 /**
- * 끼니 기록 반영·자동 추천·외부 카드 수정의 전이 순수 함수(`clinical.ts`의 모의 시계와 쓰기 도우미를 쓴다).
+ * 끼니 기록 반영·자동 추천·외부 카드 수정·대화 카드 수정의 전이 순수 함수(`clinical.ts`의 모의 시계와 쓰기 도우미를 쓴다).
  *
  * - 정본: `docs/specs/patient-recommendation-api.md`('추천 생성', 이벤트 표), `docs/specs/photo-pipeline.md`
  *   '끼니 기록 반영'. 필드 이름·상태 값은 `docs/data-model.md`를 따른다.
@@ -7,7 +7,7 @@
  *   실제 백엔드는 섭취 이력으로 판정을 계산한다.
  * - 시각은 시스템 시계가 아니라 `clinical.ts`의 모의 시계(`tick`)로 만든다.
  */
-import type { Alert, AlertLevel, Recommendation } from "../api/patients";
+import type { Alert, AlertLevel, Recommendation, RecommendationItem } from "../api/patients";
 import type { SystemEvent } from "../api/systemEvents";
 import { addDays, zeroPad } from "../lib/calendarDate";
 import {
@@ -158,4 +158,60 @@ export function editCardExternally(
   if (card?.status !== "active" || first === undefined) return null;
   const items = [{ ...first, title: `${first.title}${EXTERNAL_EDIT_MARK}` }, ...rest];
   return saveEditedCard(state, card, items, "agent");
+}
+
+// ── 대화 카드 수정(백엔드 가짜 채팅 모델의 수정 분기를 따름) ─────────────────
+
+/** 대화 수정이 더하거나 고치는 항목 ID (백엔드 `fake_model.FOLLOWUP_ITEM_ID`) */
+export const CHAT_FOLLOWUP_ITEM_ID = "chat_followup";
+
+/** 처음 더할 때의 항목 (백엔드 `fake_model._NEW_FOLLOWUP`) */
+const NEW_CHAT_FOLLOWUP: RecommendationItem = {
+  item_id: CHAT_FOLLOWUP_ITEM_ID,
+  type: "monitoring_review",
+  title: "대화에서 추가한 재평가",
+  detail: "대화 요청으로 추가한 모의 항목입니다.",
+  duration_days: null,
+  review_date: null,
+  added_by: "agent",
+  evidence: [],
+};
+
+/** 이미 있을 때 바꿀 설명 (백엔드 `fake_model._UPDATED_DETAIL`) */
+const UPDATED_CHAT_FOLLOWUP_DETAIL = "대화 요청으로 설명을 갱신한 모의 항목입니다.";
+
+/** 대화 수정 뒤 항목 목록: `chat_followup`이 없으면 끝에 더하고, 있으면 그 설명만 바꾼다 */
+function chatEditedItems(items: readonly RecommendationItem[]): RecommendationItem[] {
+  if (items.every((item) => item.item_id !== CHAT_FOLLOWUP_ITEM_ID)) {
+    return [...items, { ...NEW_CHAT_FOLLOWUP, evidence: [] }];
+  }
+  return items.map((item) =>
+    item.item_id === CHAT_FOLLOWUP_ITEM_ID
+      ? { ...item, detail: UPDATED_CHAT_FOLLOWUP_DETAIL }
+      : item,
+  );
+}
+
+/**
+ * 대화로 고칠 수 있는 카드: 그 환자의 현재 카드가 `active`면 그 카드, 아니면 `null`(대화는 새 카드를 만들지
+ * 않는다). `editByChat`과 모의 답변 계획(`chat.ts`)이 같은 판정을 쓰도록 한 곳에 둔다.
+ */
+export function chatEditableCard(state: MockState, patientId: string): Recommendation | null {
+  const card = currentRecommendation(state, patientId);
+  return card?.status === "active" ? card : null;
+}
+
+/**
+ * 대화로 카드 수정(`edit_by_chat`의 모의): 그 환자의 `active` 카드 항목을 `chatEditedItems`로 바꾸고
+ * `last_modified_by = chat`·`thread_id = 스레드 ID`·`updated_at`(모의 시계)으로 저장한 뒤
+ * `recommendation.updated`를 낸다. 대화는 새 카드를 만들지 않으므로 `active` 카드가 없으면 `null`이다.
+ */
+export function editByChat(
+  state: MockState,
+  patientId: string,
+  threadId: string,
+): ClinicalResult<Recommendation> | null {
+  const card = chatEditableCard(state, patientId);
+  if (card === null) return null;
+  return saveEditedCard(state, card, chatEditedItems(card.items), "chat", threadId);
 }

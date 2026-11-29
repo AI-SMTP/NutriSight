@@ -17,6 +17,7 @@ import {
   readNullableBody,
   REASON_CALL_OPTIONS,
   requireArrayFields,
+  patientParams,
   segment,
   send,
   type ReadOptions,
@@ -112,10 +113,6 @@ const PRESCRIPTION_KEYS: readonly (keyof Prescription & string)[] = [
   "confirmed_at",
   "items",
 ];
-
-function patientParams(patientId: string): { path: { patient_id: string } } {
-  return { path: { patient_id: segment(patientId) } };
-}
 
 function recommendationParams(recId: string): { path: { recommendation_id: string } } {
   return { path: { recommendation_id: segment(recId) } };

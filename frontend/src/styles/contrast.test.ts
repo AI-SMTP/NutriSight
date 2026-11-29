@@ -6,6 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { declaration, parseRules } from "../test/cssRules";
+
 const tokensCss = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
 const badgeCss = readFileSync(join(import.meta.dirname, "../components/Badge.module.css"), "utf8");
 
@@ -57,11 +59,13 @@ function contrast(a: string, b: string): number {
 
 // Badge.module.css에서 `.tone { background: var(--x); color: var(--y); }`를 읽는다.
 function badgePairs(css: string): [string, string, string][] {
-  return [...css.matchAll(/\.(\w+)\s*\{([^}]*)\}/g)].flatMap((m) => {
-    const body = m[2] as string;
-    const fg = /(?:^|[\s;])color:\s*var\(--([\w-]+)\)/.exec(body)?.[1];
-    const bg = /background:\s*var\(--([\w-]+)\)/.exec(body)?.[1];
-    return fg && bg ? [[`badge.${m[1]}`, fg, bg]] : [];
+  const varName = (value: string | null) =>
+    (value && /^var\(--([\w-]+)\)$/.exec(value)?.[1]) || null;
+  return parseRules("Badge.module.css", css).flatMap((rule) => {
+    const name = /^\.(\w+)$/.exec(rule.selector)?.[1];
+    const fg = varName(declaration(rule.body, "color"));
+    const bg = varName(declaration(rule.body, "background"));
+    return name && fg && bg ? [[`badge.${name}`, fg, bg]] : [];
   });
 }
 
@@ -83,6 +87,11 @@ const PAIRS: [string, string, string][] = [
   ["주색 진하게 / 주색 옅게", "color-primary-strong", "color-primary-soft"],
   ["위험 글자 / 위험 배경", "color-danger", "color-danger-soft"],
   ["보조 글자 / 보조 배경", "color-accent", "color-accent-soft"],
+  // 대화 패널(③): 질문·답변 말풍선, 말풍선 밖의 도구 줄·오류 문장
+  ["대화 질문 글자 / 질문 말풍선", "color-chat-question-text", "color-chat-question-bg"],
+  ["대화 답변 글자 / 답변 말풍선", "color-chat-answer-text", "color-chat-answer-bg"],
+  ["대화 도구 줄 글자 / 표면", "color-chat-tool-text", "color-surface"],
+  ["대화 오류 글자 / 오류 배경", "color-chat-error-text", "color-chat-error-bg"],
   ...badgePairs(badgeCss),
 ];
 

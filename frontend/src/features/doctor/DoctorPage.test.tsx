@@ -53,7 +53,7 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS10")).toHaveTextContent("경고");
     expect(screen.getByText("환자를 고르세요")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "요약" })).not.toBeInTheDocument();
-    expect(screen.getByText("대화 (준비 중)")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "대화" })).not.toBeInTheDocument();
   });
 
   it("행은 환자별 주소로 가는 링크이고, 고른 환자만 aria-current=page다", async () => {
@@ -76,6 +76,18 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS03")).toHaveAttribute("aria-current", "page");
     expect(within(region("요약")).getByRole("heading", { name: /NS03/ })).toBeInTheDocument();
     expect(alertValue("수준")).toBe("주의");
+  });
+
+  it("본문은 '환자 정보' 영역이고 환자 패널은 그 안에, 환자 목록·대화 영역은 그 밖에 있다", async () => {
+    renderRoute("/doctor/NS10");
+    await waitForDoctorReady();
+
+    const main = region("환자 정보");
+    for (const name of ["요약", "섭취 부족 위험", "처방 이력"]) {
+      expect(within(main).getByRole("region", { name })).toBeInTheDocument();
+    }
+    expect(within(main).queryByRole("region", { name: "환자 목록" })).not.toBeInTheDocument();
+    expect(within(main).queryByRole("complementary", { name: "대화" })).not.toBeInTheDocument();
   });
 
   it("목록에 없는 ID는 목록 조회가 끝난 뒤 '환자를 찾을 수 없습니다'를 보이고 목록은 그대로다", async () => {

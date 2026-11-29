@@ -18,6 +18,7 @@ import type {
   Prescription,
   Recommendation,
 } from "../api/patients";
+import type { Thread, ThreadMessage } from "../api/threads";
 
 /** `patients` 중 화면 ①②가 쓰는 필드 */
 export interface MockPatient {
@@ -95,6 +96,27 @@ export interface MockClinical {
   readonly idSeq: number;
 }
 
+/**
+ * 화면 ③ 대화 패널의 모의 상태. 스레드는 `chat_threads` 행, 메시지는 체크포인트에서 보이는 질문·본문 있는 답변이다.
+ * 값 모양은 생성 타입(`src/api/threads.ts`)을 그대로 쓴다.
+ */
+export interface MockChat {
+  /** 모든 환자의 스레드(만든 순서) */
+  readonly threads: readonly Thread[];
+  /** 스레드 ID → 질문·답변 기록(오래된 것부터). 질문이 없는 스레드는 키가 없다 */
+  readonly messages: Readonly<Record<string, readonly ThreadMessage[]>>;
+  /** 실행 중인 턴이 있는 스레드 ID 목록 */
+  readonly running: readonly string[];
+  /** 다음에 만들 스레드 ID 번호 */
+  readonly threadSeq: number;
+  /** 다음 턴을 첫 토큰 뒤 끝낼 `error.code`. 없으면 `null` */
+  readonly failNextTurn: string | null;
+  /** 다음 턴의 응답 스트림을 첫 토큰 뒤 종료 이벤트 없이 닫을지 */
+  readonly dropNextStream: boolean;
+  /** 끊김 턴의 기록을 `chat.releaseDroppedTurn()`까지 보류할지(`dropNextStream`과 함께 소비한다) */
+  readonly holdDroppedTurn: boolean;
+}
+
 /** 모의 API 전체 상태. 갱신은 항상 새 객체로 한다 */
 export interface MockState {
   readonly demoDate: string;
@@ -110,4 +132,6 @@ export interface MockState {
   readonly alertScenarios: Readonly<Record<string, AlertLevel>>;
   /** 다음 섭취 추정을 실패시킬 환자 ID 목록(한 번 쓰면 하나 소모) */
   readonly failNext: readonly string[];
+  /** 대화 스레드·메시지·실행 중 상태 */
+  readonly chat: MockChat;
 }

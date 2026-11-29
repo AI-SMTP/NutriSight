@@ -21,3 +21,8 @@ export function formatClock(iso: string): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+/** 서버 시각 문자열 `YYYY-MM-DDTHH:MM…` → `YYYY-MM-DD HH:MM`. 시간대 변환 없이 날짜·시각 부분을 그대로 보인다 */
+export function formatStamp(iso: string): string {
+  return iso.slice(0, 16).replace("T", " ");
+}

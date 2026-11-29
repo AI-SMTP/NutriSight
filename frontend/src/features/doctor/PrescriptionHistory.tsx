@@ -5,7 +5,7 @@
 import type { Prescription } from "../../api/patients";
 import mealStyles from "../shared/MealScreen.module.css";
 import type { ResourcePanelState } from "../shared/ResourcePanel";
-import { formatStamp } from "./doctorFormat";
+import { formatStamp } from "../../lib/format";
 import { DoctorPanel } from "./DoctorPanel";
 import styles from "./DoctorPage.module.css";
 import { PRESCRIPTION_TYPE_LABELS } from "./labels";

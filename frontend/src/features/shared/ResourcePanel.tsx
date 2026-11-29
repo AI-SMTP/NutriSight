@@ -2,7 +2,7 @@
  * 패널 공용 조회 상태 표시(`docs/specs/frontend-doctor-status.md` '조회 규칙' 규칙 3). `useResource`의 상태에 따라 하나를 보인다.
  *
  * - `loading`: 불러오는 중 안내
- * - `not_found`: 패널이 넘긴 안내(없으면 기본 안내)
+ * - `not_found`: 패널이 넘긴 안내(없으면 기본 안내). `hideNotFound`면 아무것도 그리지 않는다(바깥이 안내한다)
  * - `unreachable`: 연결 실패 안내와 "다시 시도"
  * - `ready`: 데이터(성공한 `null` 포함)를 그린다. 재조회 실패(`refreshError`)면 데이터를 그대로 두고
  *   "새로 고치지 못했습니다 · 다시 시도"를 위에 띄운다.
@@ -37,15 +37,23 @@ export interface ResourcePanelProps<T> {
   resource: ResourcePanelState<T>;
   /** 404 안내. 없으면 `RESOURCE_MESSAGES.notFound` */
   notFoundMessage?: string;
+  /** 404에 아무것도 그리지 않는다(안내를 패널 바깥이 맡을 때) */
+  hideNotFound?: boolean;
   /** 데이터가 준비됐을 때 그린다(`null`일 수 있다) */
   children: (data: T) => ReactNode;
 }
 
-export function ResourcePanel<T>({ resource, notFoundMessage, children }: ResourcePanelProps<T>) {
+export function ResourcePanel<T>({
+  resource,
+  notFoundMessage,
+  hideNotFound = false,
+  children,
+}: ResourcePanelProps<T>) {
   if (resource.view === "loading") {
     return <p className={styles.messageText}>{RESOURCE_MESSAGES.loading}</p>;
   }
   if (resource.view === "not_found") {
+    if (hideNotFound) return null;
     return <p className={styles.messageText}>{notFoundMessage ?? RESOURCE_MESSAGES.notFound}</p>;
   }
   if (resource.view === "unreachable") {

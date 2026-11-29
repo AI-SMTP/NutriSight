@@ -18,6 +18,19 @@ export async function expectTouchTarget(locator: Locator): Promise<void> {
   expect.soft(box.width, "터치 영역 너비").toBeGreaterThanOrEqual(TOUCH_MIN_PX);
 }
 
+/** 화면 ③ 환자 목록에서 그 환자의 링크(이름이 "환자 ID "로 시작)를 누른다. 준비 대기는 부르는 쪽이 한다 */
+export async function openPatientFromList(page: Page, patientId: string): Promise<void> {
+  await page
+    .getByRole("region", { name: "환자 목록" })
+    .getByRole("link", { name: new RegExp(`^${patientId} `) })
+    .click();
+}
+
+/** 화면 ③ 추천 카드 패널 */
+export function cardPanel(page: Page): Locator {
+  return page.getByRole("region", { name: "추천 카드" });
+}
+
 /** 화면에 들어간 뒤 모의 전역이 생기기를 기다려 모의 상태를 초기값으로 되돌린다 */
 export async function openWithFreshMock(page: Page, url: string): Promise<void> {
   await page.goto(url);

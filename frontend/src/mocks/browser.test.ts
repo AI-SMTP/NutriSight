@@ -7,6 +7,7 @@ import {
   stubServiceWorkerSupport,
 } from "../test/serviceWorkerSupport";
 import { MockApiUnavailableError, startMockApi } from "./browser";
+import { mockChatTokenDelayMs } from "./chatHandlers";
 import { mockState } from "./state";
 import * as runtime from "./runtime";
 
@@ -35,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   restoreServiceWorkerSupport();
   delete window.__nutrisightMock;
@@ -79,13 +81,27 @@ describe("startMockApi", () => {
     expect(install.mock.calls).toEqual([[{ manualSteps: true }], [{}]]);
   });
 
+  it.each([
+    ["값이 없으면 기본 20ms", undefined, 20],
+    ["5면 5ms", "5", 5],
+  ])("시작에 성공하면 대화 토큰 간격을 적용한다: %s", async (_, chatTokenMs, expected) => {
+    worker.start.mockResolvedValue(undefined);
+    // 기본값(환경 변수) 경로가 실행 환경의 값에 흔들리지 않게 비워 둔다
+    vi.stubEnv("VITE_MOCK_CHAT_TOKEN_MS", "");
+
+    await startMockApi({ target: window, chatTokenMs });
+
+    expect(mockChatTokenDelayMs()).toBe(expected);
+  });
+
   it("워커 시작이 실패하면 예외를 그대로 넘기고 전역을 만들지 않는다", async () => {
     const error = new DOMException("insecure", "SecurityError");
     worker.start.mockRejectedValue(error);
 
-    await expect(startMockApi({ target: window })).rejects.toBe(error);
+    await expect(startMockApi({ target: window, chatTokenMs: "5" })).rejects.toBe(error);
 
     expect(window.__nutrisightMock).toBeUndefined();
+    expect(mockChatTokenDelayMs()).toBe(0);
   });
 
   // MSW 3의 start()는 서비스 워커를 쓸 수 없으면 예외 없이 fetch 가로채기로 대신 동작한다.
@@ -98,11 +114,15 @@ describe("startMockApi", () => {
     worker.start.mockResolvedValue(undefined);
     const install = vi.spyOn(runtime, "installMockRuntime");
 
-    await expect(startMockApi({ target: window })).rejects.toBeInstanceOf(MockApiUnavailableError);
+    await expect(startMockApi({ target: window, chatTokenMs: "5" })).rejects.toBeInstanceOf(
+      MockApiUnavailableError,
+    );
 
     expect(worker.setupCalls).toBe(0);
     expect(worker.start).not.toHaveBeenCalled();
     expect(install).not.toHaveBeenCalled();
     expect(window.__nutrisightMock).toBeUndefined();
+    // 공용 설정(src/test/setup.ts)이 둔 0ms가 그대로다
+    expect(mockChatTokenDelayMs()).toBe(0);
   });
 });

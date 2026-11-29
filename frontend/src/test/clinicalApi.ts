@@ -1,6 +1,8 @@
 // 임상 모의 API 테스트가 함께 쓰는 도우미.
 import type { ItemInput, Recommendation } from "../api/patients";
+import { updateCard } from "../mocks/clinical";
 import { NS10_CARD_ID } from "../mocks/clinicalFixtures";
+import { createInitialState, type StateOverrides } from "../mocks/fixtures";
 import type { MockState } from "../mocks/types";
 
 export const NS10_CARD = NS10_CARD_ID;
@@ -36,4 +38,24 @@ export function cardOf(state: MockState, recId: string): Recommendation {
   const card = state.clinical.recommendations.find((r) => r.recommendation_id === recId);
   if (!card) throw new Error(`${recId} 카드가 없다`);
   return card;
+}
+
+/** 픽스처 초기 상태(필요하면 `overrides`를 얹은 값) */
+export function initial(overrides?: StateOverrides): MockState {
+  return createInitialState({ overrides });
+}
+
+/** 성공 결과로 좁힌다. 실패면 상태 코드와 `detail`을 담아 던진다 */
+export function expectOk<R extends { readonly ok: boolean }>(result: R): Extract<R, { ok: true }> {
+  if (!result.ok) throw new Error(`성공해야 한다: ${JSON.stringify(result)}`);
+  return result as Extract<R, { ok: true }>;
+}
+
+/** 카드 `recId`의 상태를 `status`로 바꾼 새 상태. 없는 카드면 던진다 */
+export function withCardStatus(
+  state: MockState,
+  recId: string,
+  status: Recommendation["status"],
+): MockState {
+  return updateCard(state, { ...cardOf(state, recId), status });
 }

@@ -3,15 +3,16 @@
  *
  * - 정본: `docs/specs/frontend-shell-upload.md` '실행 모드'·'워커 실패 배너'·'MSW 처리 단계'.
  * - REST 핸들러(`handlers.ts`)와 `GET /api/events` SSE 핸들러로 서비스 워커를 시작한다.
- * - 시작에 성공한 뒤에만 런타임을 설치하고 `window.__nutrisightMock`을 만든다. 실패하면 예외를
- *   그대로 넘겨 부트스트랩이 배너를 띄우게 한다.
+ * - 시작에 성공한 뒤에만 런타임을 설치하고 대화 토큰 간격(`VITE_MOCK_CHAT_TOKEN_MS`)을 적용한 뒤
+ *   `window.__nutrisightMock`을 만든다. 실패하면 예외를 그대로 넘겨 부트스트랩이 배너를 띄우게 한다.
  * - MSW 3의 `worker.start()`는 서비스 워커를 쓸 수 없어도 예외 없이 fetch 가로채기로 대신 동작한다.
  *   그러면 HTTP로 접속한 실기기에서 배너 없이 모의 REST가 응답하므로(참조 문서 '워커 실패 배너'와 어긋남),
  *   워커를 만들기 전에 보안 컨텍스트와 서비스 워커 API를 직접 확인한다.
  */
 import { setupWorker } from "msw/browser";
 
-import { createMockControls, runtimeOptionsFor } from "./devGlobal";
+import { configureMockChat } from "./chatHandlers";
+import { chatTokenDelayFor, createMockControls, runtimeOptionsFor } from "./devGlobal";
 import { handlers } from "./handlers";
 import { installMockRuntime } from "./runtime";
 import { createEventsHandler } from "./sseHandler";
@@ -35,16 +36,20 @@ export interface StartMockApiOptions {
   target?: Window;
   /** 처리 단계 모드(`VITE_MOCK_STEPS`). `manual`이면 수동 모드 */
   steps?: string;
+  /** 대화 모의 토큰 간격(ms) 문자열(`VITE_MOCK_CHAT_TOKEN_MS`). 비었거나 숫자가 아니면 20ms */
+  chatTokenMs?: string;
 }
 
 export async function startMockApi({
   target = window,
   steps = import.meta.env.VITE_MOCK_STEPS,
+  chatTokenMs = import.meta.env.VITE_MOCK_CHAT_TOKEN_MS,
 }: StartMockApiOptions = {}): Promise<void> {
   assertServiceWorkerAvailable(target);
   // SSE 핸들러는 EventSource가 있어야 만들어지므로 모듈을 불러올 때가 아니라 시작할 때 만든다.
   const worker = setupWorker(...handlers, createEventsHandler());
   await worker.start({ onUnhandledFrame: "bypass" });
   installMockRuntime(runtimeOptionsFor(steps));
+  configureMockChat({ tokenDelayMs: chatTokenDelayFor(chatTokenMs) });
   target.__nutrisightMock = createMockControls();
 }
