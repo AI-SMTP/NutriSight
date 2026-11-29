@@ -80,8 +80,14 @@ describe("createMockControls().chat", () => {
     [
       "dropNextStream()은 다음 응답 스트림 끊기 표시를",
       (c: NutrisightMockControls) => c.chat.dropNextStream(),
-      { dropNextStream: true },
-      { dropNextStream: false },
+      { dropNextStream: true, holdDroppedTurn: false },
+      { dropNextStream: false, holdDroppedTurn: false },
+    ],
+    [
+      "dropNextStream({ hold: true })는 끊김 표시와 기록 보류 표시를",
+      (c: NutrisightMockControls) => c.chat.dropNextStream({ hold: true }),
+      { dropNextStream: true, holdDroppedTurn: true },
+      { dropNextStream: false, holdDroppedTurn: false },
     ],
   ])("%s 남기고 reset()이 지운다", (_, act, marked, cleared) => {
     const controls = createMockControls();

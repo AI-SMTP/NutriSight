@@ -20,7 +20,8 @@
  * - 개발용 전역 표시(`failNextTurn`·`dropNextStream`)는 턴을 시작할 때 이 핸들러가 소비해 턴 내용(보낼 이벤트,
  *   종료 이벤트, 기록할 답변, 기록 지연)으로 바꾼다. 둘 다 있으면 실패가 먼저다. 실패 턴은 첫 토큰 뒤
  *   `error`로 끝나고 답변을 기록하지 않는다(질문만 남는다). 끊김 턴은 첫 토큰 뒤 스트림을 닫고,
- *   `DROPPED_TURN_FINISH_MS` 뒤 답변 전체를 기록한다.
+ *   `DROPPED_TURN_FINISH_MS` 뒤 답변 전체를 기록한다. 보류 표시(`holdDroppedTurn`)가 함께 있으면 타이머 대신
+ *   `chatHeldTurns.ts`에 마무리를 맡겨 `chat.releaseDroppedTurn()`까지 기록하지 않는다.
  * - `mockState.reset()`이 진행 중 턴의 타이머를 취소하고 연결된 스트림을 닫는다. reset 뒤 같은 스레드 ID가
  *   다시 쓰여도 이전 턴이 새 상태를 건드리지 않는다.
  */
@@ -40,6 +41,7 @@ import {
   type MockTurnPlan,
 } from "./chat";
 import { CHAT_ERROR_MESSAGES, DEFAULT_CHAT_TOKEN_MS, isChatErrorCode } from "./chatConfig";
+import { holdTurnFinish } from "./chatHeldTurns";
 import { editByChat } from "./clinicalOutcome";
 import { detailResponse as detail } from "./errorHandlers";
 import { readJson } from "./requestBody";
@@ -143,6 +145,8 @@ interface TurnScript {
   readonly recorded: string | null;
   /** 마지막 이벤트 뒤 기록까지 기다릴 시간(ms). 0보다 크면 그동안 스트림을 닫아 둔다 */
   readonly finishDelayMs: number;
+  /** 참이면 스트림을 닫고 기록을 `chat.releaseDroppedTurn()`까지 미룬다(`finishDelayMs` 대신) */
+  readonly holdFinish: boolean;
   /** 이벤트 사이 간격(ms) */
   readonly delayMs: number;
 }
@@ -176,8 +180,9 @@ function scriptOf(
   plan: MockTurnPlan,
   failCode: string | null,
   drop: boolean,
+  hold: boolean,
 ): TurnScript {
-  const base = { threadId, delayMs: tokenDelayMs };
+  const base = { threadId, delayMs: tokenDelayMs, holdFinish: false };
   if (failCode !== null) {
     const events = untilFirstToken(plan.events);
     return { ...base, events, terminal: errorEvent(failCode), recorded: null, finishDelayMs: 0 };
@@ -190,6 +195,7 @@ function scriptOf(
       terminal: null,
       recorded: plan.answer,
       finishDelayMs: DROPPED_TURN_FINISH_MS,
+      holdFinish: hold,
     };
   }
   const done: ChatEvent = { name: "done", data: { thread_id: threadId } };
@@ -201,8 +207,9 @@ function scriptOf(
  * 바로) 기록하고 종료 이벤트를 보낸다. 요청 중단 구독은 턴이 끝나면 함께 해제한다.
  */
 function runTurn(script: TurnScript, sink: EventSink, requestSignal: AbortSignal): void {
-  const { threadId, events, terminal, recorded, finishDelayMs, delayMs } = script;
+  const { threadId, events, terminal, recorded, finishDelayMs, delayMs, holdFinish } = script;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let unhold: () => void = () => undefined;
   const listening = new AbortController();
   if (requestSignal.aborted) {
     sink.detach();
@@ -215,6 +222,7 @@ function runTurn(script: TurnScript, sink: EventSink, requestSignal: AbortSignal
 
   const cancel = (): void => {
     clearTimeout(timer);
+    unhold();
     listening.abort();
     sink.close();
   };
@@ -228,6 +236,11 @@ function runTurn(script: TurnScript, sink: EventSink, requestSignal: AbortSignal
   };
 
   const end = (): void => {
+    if (holdFinish) {
+      sink.close();
+      unhold = holdTurnFinish(finish);
+      return;
+    }
     if (finishDelayMs <= 0) {
       finish();
       return;
@@ -260,10 +273,10 @@ function runTurn(script: TurnScript, sink: EventSink, requestSignal: AbortSignal
  */
 function beginTurn(threadId: string, question: string): TurnScript {
   const current = mockState.get();
-  const { failNextTurn, dropNextStream } = current.chat;
+  const { failNextTurn, dropNextStream, holdDroppedTurn } = current.chat;
   const consumed: MockState = {
     ...current,
-    chat: { ...current.chat, failNextTurn: null, dropNextStream: false },
+    chat: { ...current.chat, failNextTurn: null, dropNextStream: false, holdDroppedTurn: false },
   };
   const started = startMockTurn(consumed, threadId, question);
   const plan = planMockTurn(started, threadId, question);
@@ -275,7 +288,7 @@ function beginTurn(threadId: string, question: string): TurnScript {
     throw new Error(`대화 카드 수정 실패: ${threadId}`);
   }
   saveAndPublish(edited?.state ?? started, edited?.events ?? []);
-  return scriptOf(threadId, plan, failNextTurn, dropNextStream);
+  return scriptOf(threadId, plan, failNextTurn, dropNextStream, holdDroppedTurn);
 }
 
 // ── 핸들러 ────────────────────────────────────────────────────────────────

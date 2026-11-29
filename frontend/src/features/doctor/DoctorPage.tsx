@@ -1,6 +1,6 @@
 // 화면 ③ 환자별 대시보드(`/doctor`, `/doctor/:patientId`). 라우트에서 React.lazy로 불러온다.
 // 고른 환자는 URL에만 둔다(`docs/specs/frontend-doctor-status.md` '라우트와 레이아웃'). 레이아웃은 1024px 이상에서 왼쪽 환자 목록 / 가운데 패널 /
-// 오른쪽 대화 영역의 3열이고, 그 미만은 위아래로 쌓는다(DOM 순서대로 본문 → 대화).
+// 오른쪽 대화 영역의 3열이고, 그 미만은 위아래로 쌓는다(DOM 순서대로 본문 → 대화). 본문은 이름 있는 영역("환자 정보")이다.
 // 대화 영역(`aside`, 이름 "대화")은 환자를 골랐을 때만 두고, 환자 확인 상태가 `available`일 때만 그 안에 대화 패널을
 // 환자마다 다시 마운트해 그린다. `card_updated`와 복구 종료 때 추천 카드를 다시 읽는다(대화 스펙 G1·G4·D8).
 import { useParams } from "react-router";
@@ -36,9 +36,9 @@ export function DoctorView({ patientId, screen }: DoctorViewProps) {
   return (
     <div className={styles.layout}>
       <PatientList resource={screen.patients} selectedId={patientId} />
-      <div className={styles.main}>
+      <section aria-label={PANEL_TITLES.main} className={styles.main}>
         <DoctorBody patientId={patientId} screen={screen} />
-      </div>
+      </section>
       {patientId !== null && (
         <aside aria-label={PANEL_TITLES.chat} className={styles.chat}>
           {/* 목록 확인 전(pending)·목록에 없는 ID(unknown)에는 그리지 않는다. 스레드 404가 먼저 뜨지 않게 한다 */}

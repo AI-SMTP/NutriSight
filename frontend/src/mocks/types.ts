@@ -113,6 +113,8 @@ export interface MockChat {
   readonly failNextTurn: string | null;
   /** 다음 턴의 응답 스트림을 첫 토큰 뒤 종료 이벤트 없이 닫을지 */
   readonly dropNextStream: boolean;
+  /** 끊김 턴의 기록을 `chat.releaseDroppedTurn()`까지 보류할지(`dropNextStream`과 함께 소비한다) */
+  readonly holdDroppedTurn: boolean;
 }
 
 /** 모의 API 전체 상태. 갱신은 항상 새 객체로 한다 */

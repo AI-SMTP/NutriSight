@@ -37,6 +37,8 @@ export const TREND_COLUMNS = {
 /** 패널 제목(영역 이름) */
 export const PANEL_TITLES = {
   patients: "환자 목록",
+  /** 본문(환자별 패널 묶음) 영역 이름. 제안 */
+  main: "환자 정보",
   summary: "요약",
   trend: "섭취 추이",
   alert: "섭취 부족 위험",

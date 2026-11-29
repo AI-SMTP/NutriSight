@@ -237,6 +237,7 @@ function emptyChat(): MockChat {
     threadSeq: 1,
     failNextTurn: null,
     dropNextStream: false,
+    holdDroppedTurn: false,
   };
 }
 

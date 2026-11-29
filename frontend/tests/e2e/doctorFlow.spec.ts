@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { expectTouchTarget, openWithFreshMock, TRAY_IMAGE } from "./helpers";
+import {
+  cardPanel,
+  expectTouchTarget,
+  openPatientFromList,
+  openWithFreshMock,
+  TRAY_IMAGE,
+} from "./helpers";
 
 // 화면 ③ 의사·화면 ④ 처리 상태 모의 E2E(`docs/specs/frontend-doctor-status.md` '모의 E2E').
 // 모의 상태는 페이지 메모리에 있어 문서를 다시 불러오면 초기화된다. 그래서 각 테스트는 처음 한 번만
@@ -68,15 +74,8 @@ function statusRow(page: Page, patientId: string): Locator {
 /** 화면 ③에서 환자 목록 링크로 그 환자를 고르고, SSE 연결이 열릴 때까지 기다린다 */
 async function openDoctorPatient(page: Page, patientId: string): Promise<void> {
   await goToRole(page, "의사");
-  await page
-    .getByRole("region", { name: "환자 목록" })
-    .getByRole("link", { name: new RegExp(`^${patientId} `) })
-    .click();
+  await openPatientFromList(page, patientId);
   await expect(page.locator('[data-events-state="open"]')).toBeVisible();
-}
-
-function cardPanel(page: Page): Locator {
-  return page.getByRole("region", { name: "추천 카드" });
 }
 
 function cardEditor(page: Page): Locator {

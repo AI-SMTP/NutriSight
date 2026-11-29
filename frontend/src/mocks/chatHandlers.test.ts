@@ -345,6 +345,54 @@ describe("시간이 걸리는 턴 (가짜 타이머)", () => {
     expect(after.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
   });
 
+  /** 끊김 턴을 시작해 스트림이 닫힐 때까지 진행한다 */
+  async function startDroppedTurn(threadId: string): Promise<void> {
+    const turn = await startTurn(threadId, "상태 어때");
+    let result: ChatStreamResult | null = null;
+    void turn.reading.then((r) => (result = r));
+    await stepTimersUntil(() => result !== null);
+    expect(result).toEqual({ end: "dropped" });
+  }
+
+  it("dropNextStream({ hold: true })이면 1.5초를 훨씬 넘겨도 기록하지 않고, releaseDroppedTurn() 뒤에 기록이 끝난다", async () => {
+    const controls = createMockControls();
+    controls.chat.dropNextStream({ hold: true });
+    const { thread_id } = await newThread();
+    await startDroppedTurn(thread_id);
+
+    // E2E가 복구 중 상태를 기록 타이머와 경쟁하지 않고 보려는 계약
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(messagesOf(thread_id)).resolves.toMatchObject({
+      running: true,
+      messages: [{ role: "user", text: "상태 어때" }],
+    });
+
+    controls.chat.releaseDroppedTurn();
+    const after = await messagesOf(thread_id);
+    expect(after.running).toBe(false);
+    expect(after.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(mockState.get().chat).toMatchObject({ dropNextStream: false, holdDroppedTurn: false });
+  });
+
+  it("releaseDroppedTurn()은 보류된 끊김 턴이 없으면 던진다", () => {
+    expect(() => createMockControls().chat.releaseDroppedTurn()).toThrow("보류된 끊김 턴");
+  });
+
+  it("reset()은 보류된 끊김 턴을 지워 같은 ID의 새 스레드를 건드리지 않는다", async () => {
+    const controls = createMockControls();
+    controls.chat.dropNextStream({ hold: true });
+    const { thread_id } = await newThread();
+    await startDroppedTurn(thread_id);
+
+    controls.reset();
+    const again = await newThread();
+
+    expect(again.thread_id).toBe(thread_id);
+    expect(() => controls.chat.releaseDroppedTurn()).toThrow("보류된 끊김 턴");
+    expect(mockState.get().chat.running).toEqual([]);
+    await expect(messagesOf(thread_id)).resolves.toMatchObject({ running: false, messages: [] });
+  });
+
   it("reset 뒤에는 진행 중 턴의 타이머가 같은 ID의 새 스레드를 건드리지 않는다", async () => {
     const { thread_id } = await newThread();
     await startTurn(thread_id, "상태 어때");

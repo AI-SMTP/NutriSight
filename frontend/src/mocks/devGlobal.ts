@@ -10,15 +10,25 @@
  * - `chat.failNextTurn(code)`·`chat.dropNextStream()`: 다음 대화 턴의 실패·스트림 끊기 표시를 남긴다
  *   (대화 스펙 3.8 '개발용 전역'). 질문 핸들러(`chatHandlers.ts`)가 턴을 시작할 때 소비하고 `reset()`이 지운다.
  *   `failNextTurn`은 백엔드에 없는 코드면 던진다.
+ * - `chat.dropNextStream({ hold: true })`·`chat.releaseDroppedTurn()`: 끊긴 턴의 기록을 해제할 때까지 미룬다
+ *   (`chatHeldTurns.ts`). E2E가 복구 중 상태를 기록 타이머와 경쟁하지 않고 보게 한다. 보류된 턴이 없는데
+ *   해제하면 던진다.
  * - `chatTokenDelayFor`: `VITE_MOCK_CHAT_TOKEN_MS` 값을 대화 모의 토큰 간격(ms)으로 바꾼다(`chatConfig.ts`).
  */
 import { isChatErrorCode } from "./chatConfig";
+import { releaseHeldTurns } from "./chatHeldTurns";
 import { editCardExternally } from "./clinicalOutcome";
 import { currentMockRuntime, type MockRuntimeOptions } from "./runtime";
 import { assertKnownIds } from "./fixtureUtils";
 import { mockState } from "./state";
 import type { MockChat } from "./types";
 import { saveAndPublish } from "./writeResult";
+
+/** `chat.dropNextStream` 선택 사항 */
+export interface DropStreamOptions {
+  /** 참이면 끊긴 턴의 기록을 `chat.releaseDroppedTurn()`까지 미룬다(아니면 약 1.5초 뒤 기록) */
+  readonly hold?: boolean;
+}
 
 export interface NutrisightMockControls {
   reset(): void;
@@ -27,7 +37,8 @@ export interface NutrisightMockControls {
   editCardExternally(patientId: string): void;
   chat: {
     failNextTurn(code: string): void;
-    dropNextStream(): void;
+    dropNextStream(options?: DropStreamOptions): void;
+    releaseDroppedTurn(): void;
   };
 }
 
@@ -60,7 +71,9 @@ export function createMockControls(): NutrisightMockControls {
         if (!isChatErrorCode(code)) throw new Error(`백엔드에 없는 대화 오류 코드: ${code}`);
         updateChat({ failNextTurn: code });
       },
-      dropNextStream: () => updateChat({ dropNextStream: true }),
+      dropNextStream: (options) =>
+        updateChat({ dropNextStream: true, holdDroppedTurn: options?.hold === true }),
+      releaseDroppedTurn: () => releaseHeldTurns(),
     },
   };
 }
