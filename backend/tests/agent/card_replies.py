@@ -12,6 +12,8 @@ from typing import Any
 from tests.agent.payloads import Reply, text_reply, tool_reply
 from tests.agent.support import SUMMARY_TOOL
 
+SUMMARY_CALL_ID = "toolu_1"  # `card_replies()`의 요약 도구 호출 ID
+
 CARD_JSON: dict[str, Any] = {
     "items": [
         {
@@ -40,4 +42,4 @@ CARD_JSON: dict[str, Any] = {
 def card_replies() -> tuple[Reply, ...]:
     """요약 조회 → 카드 JSON 본문."""
     final = text_reply("sig-2", json.dumps(CARD_JSON, ensure_ascii=False))
-    return (tool_reply("sig-1", ("toolu_1", SUMMARY_TOOL, {"days": 7})), final)
+    return (tool_reply("sig-1", (SUMMARY_CALL_ID, SUMMARY_TOOL, {"days": 7})), final)

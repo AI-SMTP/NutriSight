@@ -41,6 +41,7 @@ from app.services.ports import IntakeSummary, PatientDataPort
 from tests.agent.card_replies import CARD_JSON, card_replies
 from tests.agent.conftest import TRACING_ENV_NAMES
 from tests.agent.payloads import (
+    MOCK_ERROR_TEXT,
     MockAnthropic,
     Reply,
     attach,
@@ -57,7 +58,6 @@ from tests.support.settings import real_agent_settings
 
 PATIENT_ID = PATIENT_WITH_ACTIVE
 DEMO_DAY = date(2026, 11, 25)  # FakePatientData 기본 기준일(`SUMMARY_ON`)과 다른 시연일
-MOCK_ERROR_TEXT = "모의 오류"  # `MockAnthropic`이 오류 응답 본문에 싣는 문장
 
 
 def make_summary(on: date = SUMMARY_ON) -> IntakeSummary:
