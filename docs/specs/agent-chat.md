@@ -11,7 +11,7 @@
 - 스레드 API 3개와 질문 라우트 1개(`GET`·`POST /api/patients/{id}/threads`, `GET`·`POST /api/threads/{id}/messages`)가 `docs/system-architecture.md` 9절의 대화 API다.
 - 질문 하나가 한 턴이다. 턴은 앱이 소유한 태스크로 끝까지 실행하며, 클라이언트 연결과 무관하게 기록이 남는다.
 - 에이전트는 처방 확정 도구를 갖지 않는다. 카드 초안까지만 만든다.
-- 추천 카드 생성기의 실제 에이전트 전환, 화면 ③의 대화 UI, `agent_preview/` 정리는 이 문서 범위 밖이다.
+- 추천 카드 생성기의 실제 에이전트 전환(`RECOMMENDER=real`)은 `docs/specs/patient-recommendation-api.md`에 있다. 화면 ③의 대화 UI, `agent_preview/` 정리는 이 문서 범위 밖이다.
 
 이름·상태 값은 `docs/data-model.md`를 정본으로 따른다.
 
@@ -130,7 +130,7 @@ backend/tests/agent/                   도구·그래프·스트림·복구·요
 
 - `build_chat_agent(model, tools, checkpointer)`는 `create_agent(model, tools, system_prompt=SYSTEM_PROMPT, checkpointer=..., middleware=[ModelErrorBoundary()])`에 `recursion_limit = 20`(모델·도구 단계 합계)을 붙인다. 넘으면 `GraphRecursionError`이고 `error`(`tool_limit`)다. `response_format`은 주지 않는다.
 - `SYSTEM_PROMPT`는 환자·날짜·카드를 넣지 않는 상수다. 역할(요양병원 의사의 처방 검토 보조), 한국어 답변, 환자 정보는 도구로만 확인, 근거가 없거나 `requires_clinical_review`면 단정하지 않기, 카드를 고치기 전에 조회하고 조회와 수정을 한 응답에서 함께 부르지 않기, 초안까지만 만들고 확정은 의사가 화면에서 한다는 내용을 담는다.
-- **카드 구조화 출력 그래프** `build_card_agent(model, scope)`: `create_agent(..., response_format=ProviderStrategy(CardOutput))`, 체크포인터 없음, 프롬프트는 `CARD_SYSTEM_PROMPT`다. 도구는 읽기 도구(`get_intake_summary`·`search_guidelines`, `build_read_tools`)만 붙인다. `draft_prescription`은 기존 카드를 고치게 되므로 받지 않는다. `CardOutput`은 `items: DraftItem[]`, `cautions: str[]`이고 `to_generated_card()`가 `added_by = agent`인 `GeneratedCard`로 바꾼다. 앱의 `RECOMMENDATION_GENERATORS`에는 **등록하지 않으며** 테스트와 확인 스크립트만 쓴다.
+- **카드 구조화 출력 그래프** `build_card_agent(model, scope)`: `create_agent(..., response_format=ProviderStrategy(CardOutput))`, 체크포인터 없음, 프롬프트는 `CARD_SYSTEM_PROMPT`다. 도구는 읽기 도구(`get_intake_summary`·`search_guidelines`, `build_read_tools`)만 붙인다. `draft_prescription`은 기존 카드를 고치게 되므로 받지 않는다. `CardOutput`은 `items: DraftItem[]`, `cautions: str[]`이고 `to_generated_card()`가 `added_by = agent`인 `GeneratedCard`로 바꾼다. `RECOMMENDER=real`일 때 `AgentRecommendationGenerator`(`recommender/agent_generator.py`)가 이 그래프로 카드 한 장을 만든다. 대화(`AGENT`)와 무관하게 `AGENT_*` 설정으로 실제 모델을 따로 만들며, 기본값 `fake`에서는 쓰이지 않는다(`docs/specs/patient-recommendation-api.md`의 "실제 생성기"). 테스트와 확인 스크립트도 이 그래프를 쓴다.
 - `ProviderStrategy`를 명시하는 이유: 5.5 계열 모델(Opus 5.5·Sonnet 5.5)은 `tool_choice` `any`/`tool`을 400으로 거부한다. `ToolStrategy`는 `any`를 보내고, `ProviderStrategy`는 `tool_choice` 없이 `output_config.format`을 보낸다. 자동 선택은 모델 프로필에 기대므로 명시한다. 모델이 스키마에 맞지 않는 본문을 내면 `ModelCallError`(원인 `StructuredOutputValidationError`)가 된다.
 - **모델 호출 오류 경계** `ModelErrorBoundary.awrap_model_call`은 `handler(request)`의 `Exception`을 `ModelCallError`(예외 종류 이름만 담음, `raise ... from err`)로 감싸 다시 던진다. `CancelledError`는 잡지 않고 요청·응답은 바꾸지 않으므로 접두부에 영향이 없다. 이로써 모델 호출 실패(`model_error`)와 그래프·체크포인터 실패(`internal_error`)를 가른다.
 - LangSmith 추적: 턴 실행과 확인 스크립트는 그래프 실행을 `langsmith.tracing_context(enabled=False)`로 감싸 환경 변수와 무관하게 대화가 외부 추적 서비스로 나가지 않게 한다.
@@ -314,8 +314,8 @@ R2 판정:
 - 스레드 삭제·이름 변경, 실행 취소 API, 대화 요약·압축, 프롬프트 캐싱은 없다.
 - 가이드라인 근거는 `GuidelineSearch` 계약 그대로이며 대화가 만든 항목의 근거는 역추적 검증하지 않는다(`resolve_evidence`는 별도 이슈). 화면이 이를 공식 근거로 보일지는 그 이슈와 함께 정하는 것을 제안한다.
 - `PATIENT_DATA=fake`로 띄우면 요약은 Fake, 카드는 `app.db`에서 읽는다(화면 API와 같은 기존 한계).
-- `PatientDataPort.update_recommendation`을 부르는 실행 경로가 없다. 포트에 낙관적 잠금을 더할지 메서드를 정리할지는 실제 카드 생성기 전환 때 정하는 것을 제안한다.
-- 기본 모델 `claude-opus-5-5`로 R1·R2가 통과했다. 비용·지연 때문에 `claude-sonnet-5-5`로 바꿀지는 팀이 정하는 것을 제안한다(바꾸면 확인 스크립트를 다시 실행한다).
+- `PatientDataPort.update_recommendation`을 부르는 실행 경로가 없다. 대화 에이전트와 실제 카드 생성기 모두 쓰지 않으며, 포트에 낙관적 잠금을 더할지 메서드를 정리할지는 팀이 정하는 것을 제안한다.
+- 기본 모델 `claude-opus-5-5`로 R1·R2가 통과했다. 비용·지연 때문에 `claude-sonnet-5-5`로 바꿀지는 팀이 정하는 것을 제안한다(바꾸면 확인 스크립트를 다시 실행한다). 카드 생성(`RECOMMENDER=real`)과 대화가 `AGENT_MODEL`·`AGENT_EFFORT`·`AGENT_MAX_TOKENS`·`AGENT_TURN_TIMEOUT_S`를 함께 쓰므로 바꾸면 둘 다 바뀐다.
 - 대화가 만든 항목의 근거(`doc_id`, `section`)는 길이만 검사한다. 같은 스레드에서 `search_guidelines`가 실제로 돌려준 근거인지는 확인하지 않아, 모델이 조회하지 않은 근거도 카드에 저장될 수 있다.
 - 대화는 의사 항목(`added_by=doctor`)을 지울 수 없지만 `item_id`가 같으면 본문(제목·내용·기간·재평가일)은 고칠 수 있다. 본문 수정을 막을지, 수정 표시를 남길지는 팀이 정하는 것을 제안한다.
 - 상한은 스레드당 실행 하나, 턴 시간, 단계 수(20)뿐이다. 서로 다른 스레드의 동시 턴 수, 스레드 수, 대화 길이, 한 응답 안의 병렬 도구 호출 수에는 상한이 없어 실제 모델의 호출 비용이 늘 수 있다.

@@ -8,7 +8,7 @@
 
 - 환자 목록·요약·섭취 추이·경고·현재 추천 카드를 읽는다. 기준일은 요청마다 `seed_meta.demo_date`에서 읽고 서버 날짜를 쓰지 않는다.
 - 의사가 추천 카드 항목을 고치고(PATCH), 항목을 골라 처방으로 확정하고, 추천 없이 처방을 직접 만든다. 확정된 처방을 바꾸는 API는 없다.
-- 추천 카드를 다시 만들거나(`manual`), 경고 수준이 올라갔을 때 만든다(`auto`, 훅 `on_alert_evaluated`). 생성기는 계약(`RecommendationGenerator`)과 고정 카드 Fake로 두고 실제 에이전트가 같은 등록부에 들어온다.
+- 추천 카드를 다시 만들거나(`manual`), 경고 수준이 올라갔을 때 만든다(`auto`, 훅 `on_alert_evaluated`). 생성기는 계약(`RecommendationGenerator`)과 고정 카드 Fake(`fake`, 기본), 카드 그래프를 감싼 실제 생성기(`real`, `RECOMMENDER=real`)를 같은 등록부에 둔다.
 - 모든 DB 쓰기는 단일 스레드 쓰기 실행기에서 실행하고, 커밋 직후 같은 작업 안에서 이벤트를 발행한다.
 - `PATIENT_DATA` 기본값은 `sqlite`이고 `fake`는 등록부에 남아 있다.
 
@@ -31,6 +31,7 @@ backend/app/
   recommender/
     generator_types.py   RecommendationGenerator 계약, GeneratedCard, GenerationError
     fake_generator.py    FakeRecommendationGenerator
+    agent_generator.py   AgentRecommendationGenerator, ReadOnlyCards (RECOMMENDER=real일 때만 import)
   services/
     unit_of_work.py      run_in_db, WriteResult
     runtime.py           AppRuntime, TaskRegistry, WriteExecutor, RuntimeClosedError
@@ -46,10 +47,12 @@ backend/app/
     codec.py             항목·주의 문구 JSON 인코딩 (items_to_json 등)
     queries.py           get_demo_date, get_latest_alert, get_alert, list_left_menu_candidates 등
   config.py              recommender, recommendation_timeout_s, patient_data 기본값 sqlite
-  wiring.py              RECOMMENDATION_GENERATORS 등록부, 포트 생성 함수가 (settings, runtime)을 받음
+  wiring.py              RECOMMENDATION_GENERATORS 등록부(fake, real), 생성 함수가 (settings, GeneratorInputs)를 받음, 포트 생성 함수가 (settings, runtime)을 받음
   nutrition/types.py     alert_rank, is_rise: 경고 수준 순서(`none < caution < warning`, `None`은 `none`)
   main.py                라우터 등록, app.state.settings·runtime·event_bus·recommendation_generator·recommendation_deps·intake_runner·normalize_slots
 ```
+
+`backend/scripts/check_real_generator.py`는 실제 모델로 NS01 '다시 만들기'를 한 번 확인하는 수동 스크립트다(실제 생성기 절).
 
 `create_recommendation`, `on_alert_evaluated`, `RecommendationDeps`, `PatientLocks`는 모두 `services/generation.py`에 있다. 이 모듈은 `services/recommendations.py`를 import하지 않고 저장소 SQL(`storage/recommendations.py`)만 함께 쓴다.
 
@@ -271,7 +274,11 @@ class RecommendationGenerator(Protocol):
 - `cautions`: `summary.alert`가 있고 `unrecorded_meals > 0`이면 `"미기록 끼니 {n}개가 있어 섭취 추이가 실제와 다를 수 있습니다."` 하나, 아니면 빈 tuple.
 - `fail=True`면 `GenerationError`를 던진다.
 
-**등록과 설정**: `wiring.RECOMMENDATION_GENERATORS`(`fake`), 설정 `RECOMMENDER`(기본 `fake`), `app.state.recommendation_generator`. `RECOMMENDATION_TIMEOUT_S`(기본 120, 0 초과)는 생성기 시간 제한이다.
+**등록과 설정**: `wiring.RECOMMENDATION_GENERATORS`(`fake`, `real`), 설정 `RECOMMENDER`(기본 `fake`), `app.state.recommendation_generator`. `RECOMMENDATION_TIMEOUT_S`(기본 120, 0 초과)는 생성기 시간 제한이다.
+
+- 생성 함수 형태는 `Callable[[Settings, GeneratorInputs], RecommendationGenerator]`다. `GeneratorInputs`(frozen dataclass)는 `patient_data: PatientDataPort`, `guideline_search: GuidelineSearch`를 담고, `build_components`가 `app.state`와 같은 인스턴스를 넘긴다. `fake`는 입력을 쓰지 않는다.
+- `real`(`_build_agent_generator`)은 함수 안에서 `app.recommender.agent_generator`를 import하므로 기본 구성에서는 이 모듈이 로드되지 않는다. 모델은 `AGENT` 값과 무관하게 `_build_real_agent_model(settings, "RECOMMENDER=real")`로 실제 `ChatAnthropic`을 따로 만들며 `AGENT_MODEL`·`AGENT_EFFORT`·`AGENT_MAX_TOKENS`·`AGENT_TURN_TIMEOUT_S`를 대화 모델과 함께 쓴다. `AGENT=fake`여도 대화는 가짜 모델, 카드 생성은 실제 모델이다.
+- `ANTHROPIC_API_KEY`가 없거나 공백이면 앱 생성 때 `ConfigError("RECOMMENDER=real requires ANTHROPIC_API_KEY")`다. `AGENT=real`의 키 누락 메시지는 그대로다.
 
 **결과 검증**: 생성기 결과는 저장 전에 `item_rules.validate_generated_card`로 전체 필드를 검사한다. 같은 규칙 함수를 Pydantic 검증기(`ItemInput`)와 포트 저장(`save_items`, 위반 시 `ValueError`)이 함께 쓴다.
 
@@ -305,6 +312,69 @@ class RecommendationGenerator(Protocol):
 | 이전 카드를 PATCH·포트로 고침 | 고친 내용 그대로 `superseded`가 되고 새 카드가 `active`. 이전 카드에 대한 이후 PATCH·확정은 409 `not_editable` |
 | 이전 카드를 확정함 | 이전 카드는 `confirmed`로 남고 처방도 그대로. 새 카드가 `active` |
 | 다른 생성이 끝남 | 환자별 잠금으로 겹치지 않는다 |
+
+### 실제 생성기
+
+`AgentRecommendationGenerator(model, patient_data, guideline_search)`는 R1로 검증한 카드 구조화 출력 그래프(`build_card_agent`, `docs/specs/agent-chat.md`)를 `RecommendationGenerator` 계약으로 감싼다. 세 값은 읽기 속성(`model`, `patient_data`, `guideline_search`)으로 열려 있다. 생성 서비스(`services/generation.py`)는 바뀌지 않았다.
+
+**호출 흐름**
+
+```
+create_recommendation(mode)
+  └─ asyncio.wait_for(generator.generate(patient_id, summary), RECOMMENDATION_TIMEOUT_S)
+       └─ AgentRecommendationGenerator.generate
+            ├─ PatientScope(patient_id, thread_id=CARD_THREAD_ID, on=summary.period_end,
+            │               patient_data, guideline_search, cards=ReadOnlyCards(patient_data, patient_id))
+            ├─ build_card_agent(model, scope).ainvoke({"messages": [HumanMessage(CARD_REQUEST)]})
+            └─ state["structured_response"]: CardOutput → to_generated_card()
+```
+
+- 호출마다 `PatientScope`와 그래프를 새로 만들고 체크포인터는 없다. 시연일은 `summary.period_end`다.
+- 사용자 메시지는 상수 `CARD_REQUEST`(`"이 환자의 추천 카드를 만들어 줘"`)다. 환자 정보는 메시지에 넣지 않고 그래프가 `get_intake_summary`·`search_guidelines` 도구로 조회한다. 도구가 현재 카드(의사가 고친 항목 포함)도 결과에 싣는다.
+- `ReadOnlyCards`는 `ChatCards`를 구현한다. `current()`는 `patient_data.get_recommendation(patient_id)`를 부르고 `save()`는 `RuntimeError`다. 카드 그래프는 읽기 도구만 붙이므로 `save()`가 불리는 경로는 없다.
+- `ainvoke`는 `langsmith.tracing_context(enabled=False)`로 감싼다. 환경 변수와 무관하게 환자 정보가 외부 추적 서비스로 나가지 않는다(대화 턴·위험 확인 스크립트와 같은 방식).
+- 생성기 안에서 재시도하지 않는다. `ChatAnthropic`의 `max_retries=1`과 '다시 만들기' 버튼이 재시도 수단이다.
+- 생성기는 성공 시 로그를 남기지 않는다. 런타임 생성(auto·manual)의 로그는 기존 생성 서비스 로그뿐이다.
+
+**오류 변환**
+
+| 상황 | 원래 예외 | 생성기 결과 |
+| --- | --- | --- |
+| 모델 호출 실패(HTTP 오류·구조화 출력 검증 실패 포함) | `ModelCallError` | `GenerationError` |
+| 단계 상한(`RECURSION_LIMIT = 20`) 초과 | `GraphRecursionError` | `GenerationError` |
+| 상태에 `structured_response`가 없거나 `CardOutput`이 아님 | 없음 | `GenerationError` |
+| 생성 서비스 시간 제한으로 취소 | `CancelledError` | 잡지 않는다(`wait_for`가 `TimeoutError`로 바꾼다) |
+| 그 밖의 예외 | 그대로 | 그대로 올린다(계약 위반, 카드 저장 안 함) |
+
+`GenerationError` 메시지에는 예외 종류 이름만 담는다(`ModelCallError`는 원인 종류까지 `ModelCallError(<원인 클래스 이름>)` 형태. HTTP 400의 원인은 `anthropic.BadRequestError`의 하위 클래스다). 원래 예외 문자열에는 요청 본문(환자 정보)이 섞일 수 있어 싣지 않는다. 생성 서비스가 이를 받아 `failed` 카드를 저장하고 WARNING 로그를 남긴다.
+
+**실제 모델 확인 절차(G4)**: `backend/scripts/check_real_generator.py`는 `Settings(recommender="real")`로 앱을 만들어 등록부의 `"real"` 생성 함수를 실제로 고르게 하고, lifespan까지 시작해 `POST /api/patients/NS01/recommendation/regenerate` → `GET /api/patients/NS01/recommendation`을 부른다. NS01은 모의 환자 ID다. 앱 코드는 바꾸지 않고 생성 함수가 쓰는 모델 빌더만 `create_app` 동안 감싸 측정 콜백을 붙인다.
+
+- 준비: 모의 시드 전용 `VAR_DIR`(스크래치 디렉토리)와 `SEED_PATH`(저장소의 `data/seed/demo_seed.json`)를 시드 명령과 확인 명령에 똑같이 준다. 로컬 `var/`의 이전 카드·대화나 다른 `SEED_PATH`가 결과에 섞이지 않는다.
+  1. `cd backend && VAR_DIR=<스크래치>/var SEED_PATH=<저장소>/data/seed/demo_seed.json uv run python -m scripts.seed --demo-date 2026-12-05`
+  2. 같은 `VAR_DIR`·`SEED_PATH`에 `ANTHROPIC_API_KEY`를 셸 환경으로 주고 `uv run python -m scripts.check_real_generator`
+- 통과 조건: 앱 설정이 `real`이고 생성기가 `AgentRecommendationGenerator`이며 감싼 빌더가 1회 불렸고, POST가 201이며 응답 `status == "active"`이고, 이어진 GET의 `recommendation_id`·`status`가 POST 응답과 같다. 생성 실패도 201 `failed`로 돌아오므로 상태 코드만으로 판정하지 않는다.
+- 출력은 마크다운 표 한 줄과 안내 한 줄이다. 환자 ID·URL·키·요청·응답 본문·카드 내용은 내지 않는다. 실패하면 고정 사유(`missing_api_key`(종료 코드 2), `not_real`, `generation_failed`, `unexpected_status`, `card_mismatch`, `unexpected_error`)만 낸다.
+- 측정 규칙: 논리적 모델 호출 수는 모델 콜백의 `on_chat_model_start` 횟수다. 토큰은 `on_llm_end`의 `usage_metadata` 입력·출력 합이며 재시도로 실패한 요청은 응답이 없어 빠진다. 경과 시간은 POST 앞뒤 `time.perf_counter()` 차이다. HTTP 요청 수는 측정하지 않는다. SDK 재시도(`max_retries=1`)는 한 논리 호출 안에서 일어나므로 논리적 모델 호출 수 이상, 최대 그 2배 범위로만 적는다.
+
+**G4 결과** (2026-11-29, 모의 시드 `--demo-date 2026-12-05`로 초기화한 전용 `VAR_DIR`, 종료 코드 0)
+
+| 구성 | 모델 | effort | 경과 시간(초) | 입력/출력 토큰 | 논리적 모델 호출 수 | 결과 |
+| --- | --- | --- | --- | --- | --- | --- |
+| RECOMMENDER=real | claude-opus-5-5 | medium | 18.4 | 10,264 / 1,730 | 3(측정값) | 통과 |
+
+- 시드 출력: `리셋을 마쳤다. 시연일: 2026-12-05`, patients 10, meal_orders 240, daily_intakes 70, alerts 70.
+- 논리적 모델 호출 3회는 도구 호출 응답 2회와 카드 본문 1회로 추정하지만 호출별 내역은 측정하지 않았다. 측정 1회의 값이며 분포는 알 수 없다.
+- 경과 시간 18.4초는 생성 시간 제한 120초 안에 충분히 든다.
+
+**시연 시나리오 추정**: 생성 횟수 N = 경고 상승 `auto` 1회 + '다시 만들기' `manual` 클릭 수다. 같은 판정에 대한 `auto` 중복 호출은 건너뛰므로 N에 넣지 않는다. 아래는 측정 1회를 기준으로 한 추정이다.
+
+| 항목 | 일반식 | N=2(auto 1 + manual 1) 예 |
+| --- | --- | --- |
+| 논리적 모델 호출 수 | 3 × N | 6 |
+| HTTP 요청 수 | 3N ~ 6N (SDK 재시도 포함 상한) | 6 ~ 12 |
+| 입력 토큰 | 10,264 × N | 20,528 |
+| 출력 토큰 | 1,730 × N | 3,460 |
 
 ### 경고 상승 훅
 
@@ -366,7 +436,14 @@ class EventBus:
 ## 제약사항
 
 - 접근 제어와 호출 제한(rate limit)이 없다. 파일럿 전제이며 화면의 역할 선택은 권한이 아니다.
-- 포트 경로(`SqlitePatientData.update_recommendation`)에는 낙관적 잠금이 없다. `active` 조건만 건다. 포트로 읽은 뒤 의사가 고친 내용을 덮어쓸 수 있다. 덮어써도 `recommendation.updated`가 발행되므로 화면은 다시 읽는다. 대화 에이전트는 이 경로를 쓰지 않고 낙관적 잠금이 있는 `edit_by_chat`을 쓴다. 그래서 현재 이 메서드를 부르는 실행 경로가 없고, 포트에 잠금을 더할지 메서드를 정리할지는 실제 카드 생성기 전환 때 정하는 것을 제안한다.
+- 포트 경로(`SqlitePatientData.update_recommendation`)에는 낙관적 잠금이 없다. `active` 조건만 건다. 포트로 읽은 뒤 의사가 고친 내용을 덮어쓸 수 있다. 덮어써도 `recommendation.updated`가 발행되므로 화면은 다시 읽는다. 대화 에이전트는 이 경로를 쓰지 않고 낙관적 잠금이 있는 `edit_by_chat`을 쓴다. 그래서 현재 이 메서드를 부르는 실행 경로가 없다. 실제 카드 생성기(`RECOMMENDER=real`)도 이 메서드를 쓰지 않으므로, 포트에 잠금을 더할지 메서드를 정리할지는 팀이 정하는 것을 제안한다.
+- 실제 생성기(`RECOMMENDER=real`)는 기본값이 아니다. 아래 항목은 모두 팀이 정하는 것을 제안한다.
+  - 시연 기본 실행에서 `RECOMMENDER=real`을 켤지(비용·지연·키 관리). G4 측정값과 시연 시나리오 추정을 근거로 쓴다.
+  - 카드 생성 모델을 `claude-opus-5-5`로 둘지 `claude-sonnet-5-5`로 낮출지. `AGENT_MODEL`을 대화와 공유하므로 함께 정해진다(`docs/specs/agent-chat.md`).
+  - 의사가 고친 `active` 카드를 '다시 만들기'·`auto`가 `superseded`로 대체하는 규칙을 바꿀지. 대화 에이전트에 카드 생성 도구를 붙이는 단계와 함께 다루는 것을 제안한다.
+  - `SqlitePatientData.update_recommendation`에 낙관적 잠금을 더할지, 쓰는 경로가 없으니 정리할지.
+  - 생성 시간이 `RECOMMENDATION_TIMEOUT_S`(120초)에 가깝게 나오면 시간 제한이나 `AGENT_EFFORT`를 조정할지. 측정값 18.4초는 한 번의 결과이며 조정 필요성은 확인하지 못했다.
+- 실제 생성기는 `auto`에서도 모델을 호출한다. 호출 횟수는 시연 시나리오 추정 표를 참고한다.
 - 대화 수정(`modified_by = chat`)에서 `chat_threads`에 없는 `thread_id`는 `sqlite3.IntegrityError`로 그대로 올라온다. 대화 라우트는 스레드 존재를 먼저 확인하므로 실제 대화에서는 일어나지 않는다.
 - `PatientLocks`는 환자 ID별 `asyncio.Lock`을 한 번 만든 뒤 지우지 않는다. 존재하지 않는 환자 ID로 다시 만들기를 부르면 404가 되기 전에 잠금이 생겨 사전이 커진다. 파일럿 규모에서는 감수한다.
 - `read` 모드는 트랜잭션을 열지 않아 여러 조회 사이의 일관성을 보장하지 않는다. 끼니 조회·사진 목록 라우트는 `snapshot`을 쓰지만, 환자 읽기 라우트와 `SqlitePatientData.get_intake_summary`는 아직 여러 조회를 `read`로 실행한다. 사진 파이프라인이 판정과 일별 섭취를 쓰므로 한 응답 안에서 커밋 전·후 값이 섞일 수 있다. 이 라우트들도 `snapshot`으로 바꾸는 것이 제안안이다.
