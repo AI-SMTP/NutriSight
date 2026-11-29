@@ -37,6 +37,7 @@ from app.services.ports import (
 )
 from app.services.unit_of_work import WriteResult
 from tests.services.cards import CARD_ID, THREAD_ID, read_card
+from tests.services.chat_turn_support import collect
 from tests.services.gates import ThreadGate
 from tests.services.generation import TIMEOUT, GenerationEnv, GenerationEnvs
 from tests.storage.items import AGENT_ITEM, DOCTOR_ITEM
@@ -62,13 +63,6 @@ DOCTOR_EDIT = ItemEdit(
 
 def _token(index: int) -> ChatEvent:
     return ChatEvent("token", {"text": str(index)})
-
-
-async def _collect(channel: TurnChannel) -> list[ChatEvent]:
-    async def run() -> list[ChatEvent]:
-        return [event async for event in channel.events()]
-
-    return await asyncio.wait_for(run(), TIMEOUT)
 
 
 # ---- BusyThreads ----
@@ -117,7 +111,7 @@ async def test_channel_delivers_events_in_order_and_ends_on_finish() -> None:
         channel.send(event)
     channel.finish()
 
-    assert await _collect(channel) == events
+    assert await collect(channel) == events
     assert not channel.detached
 
 
@@ -132,7 +126,7 @@ async def test_channel_overflow_detaches_without_blocking(
         assert channel.pending <= TURN_QUEUE_SIZE
 
     assert channel.detached
-    assert await _collect(channel) == []
+    assert await collect(channel) == []
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert THREAD_ID in warnings[0].getMessage()
@@ -147,7 +141,7 @@ async def test_channel_drops_sends_after_detach() -> None:
 
     assert channel.pending == 0
     channel.finish()
-    assert await _collect(channel) == []
+    assert await collect(channel) == []
 
 
 async def test_channel_finish_on_full_queue_ends_consumer() -> None:
@@ -160,7 +154,42 @@ async def test_channel_finish_on_full_queue_ends_consumer() -> None:
     channel.finish()
 
     assert channel.detached
-    assert await _collect(channel) == []
+    assert await collect(channel) == []
+
+
+async def test_channel_put_yields_only_from_half_full_queue() -> None:
+    channel = TurnChannel(THREAD_ID, maxsize=4)
+    ran = asyncio.Event()
+
+    async def other() -> None:
+        ran.set()
+
+    task = asyncio.get_running_loop().create_task(other())
+    await channel.put(_token(0))  # 1개: 상한의 절반 미만이라 양보하지 않는다
+    assert not ran.is_set()
+
+    await channel.put(_token(1))  # 2개: 절반에 닿아 한 번 양보한다
+    assert ran.is_set()
+    await asyncio.wait_for(task, TIMEOUT)
+    channel.finish()
+    assert await collect(channel) == [_token(0), _token(1)]
+
+
+async def test_channel_put_after_detach_drops_without_yield() -> None:
+    channel = TurnChannel(THREAD_ID, maxsize=2)
+    channel.detach()
+    ran = asyncio.Event()
+
+    async def other() -> None:
+        ran.set()
+
+    task = asyncio.get_running_loop().create_task(other())
+    for index in range(4):
+        await channel.put(_token(index))
+
+    assert not ran.is_set()
+    assert channel.pending == 0
+    await asyncio.wait_for(task, TIMEOUT)
 
 
 async def test_channel_finish_twice_ends_once() -> None:
@@ -169,7 +198,7 @@ async def test_channel_finish_twice_ends_once() -> None:
     channel.finish()
     channel.finish()
 
-    assert await _collect(channel) == [_token(0)]
+    assert await collect(channel) == [_token(0)]
     assert channel.pending == 0
 
 
