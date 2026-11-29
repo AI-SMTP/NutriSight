@@ -1,7 +1,7 @@
 # NutriSight — Claude VLM 백엔드 통합 가이드
 
 ## 1. 전달 상태
-기준은 AI-SMTP `develop`이다. [PR #29](https://github.com/AI-SMTP/NutriSight/pull/29)로 Claude 어댑터, 관련 테스트, 이 문서가 develop에 병합됐다. 실제 백엔드 정상 처리 1건 검증의 기준 커밋은 [`4fdfedb`](https://github.com/AI-SMTP/NutriSight/commit/4fdfedba097e341dced405902c033107fc712251)다(§9 참조). 팀 기본 FakeEstimator는 유지한다.
+기준은 AI-SMTP `develop`이다. [PR #29](https://github.com/AI-SMTP/NutriSight/pull/29)로 Claude 어댑터, 관련 테스트, 이 문서가 develop에 병합됐다. 실제 백엔드 정상 처리 1건 검증의 기준 커밋은 [`4fdfedb`](https://github.com/AI-SMTP/NutriSight/commit/4fdfedba097e341dced405902c033107fc712251)다(§9.3 참조). 팀 기본 FakeEstimator는 유지한다.
 
 기본값은 `fake`이며, [#33](https://github.com/AI-SMTP/NutriSight/issues/33) 해결 전에는 공통 서비스에서 Claude 어댑터를 활성화하지 않는다. 모델·프롬프트·응답 스키마는 비교 실험(`docs/vlm-experiment-report.md`)에 근거한 제안 구성이며 팀 최종 확정안이 아니다.
 
@@ -57,10 +57,10 @@ uv run --no-sync fastapi dev
 Python 3.12.16 환경에서 검증했다. 서버 주소는 `http://127.0.0.1:8000`이며 `GET /api/health`가 HTTP 200과 `{"status":"ok"}`를 반환하면 기동된 것이다.
 
 ### 3.4 지원 환경
-Windows 네이티브에서는 앱 잠금이 Unix 전용 `fcntl`을 import하므로 백엔드를 기동할 수 없다([#25](https://github.com/AI-SMTP/NutriSight/issues/25)). 실제 백엔드 검증(§9)은 WSL2 Ubuntu 24.04에서 수행했다.
+Windows 네이티브에서는 앱 잠금이 Unix 전용 `fcntl`을 import하므로 백엔드를 기동할 수 없다([#25](https://github.com/AI-SMTP/NutriSight/issues/25)). 실제 백엔드 검증(§9.3)은 WSL2 Ubuntu 24.04에서 수행했다.
 
 ## 4. 서비스 호출 및 계약
-설계 원칙은 API 라우터와 Agent가 동일한 분석 실행기/IntakeEstimator 서비스를 사용하고 모델을 직접 중복 호출하지 않는 것이다. 실제 검증은 사진 업로드 API를 통한 정상 처리 경로 1건뿐이며(§9), 에이전트 경유 VLM 호출은 검증하지 않았다.
+설계 원칙은 API 라우터와 Agent가 동일한 분석 실행기/IntakeEstimator 서비스를 사용하고 모델을 직접 중복 호출하지 않는 것이다. 실제 검증은 사진 업로드 API를 통한 정상 처리 경로 1건뿐이며(§9.3), 에이전트 경유 VLM 호출은 검증하지 않았다.
 
 ```python
 from pathlib import Path
@@ -91,7 +91,7 @@ result = await estimator.estimate(request)
 ## 5. 전처리와 호출 설정
 허용 루트 외 경로, 비정상 파일 및 JPEG/PNG 이외 콘텐츠를 거부한다. 경로는 Wiring이 주입한 신뢰된 사진 루트를 기준으로 `resolve` 후 포함 관계를 검사하므로 심볼릭 링크로 루트 밖을 가리키는 경로도 거부된다. 파일을 연 뒤 `fstat`으로 검사한 파일과 연 파일이 같은지 다시 확인한다. 이미지는 확장자가 아니라 콘텐츠를 디코딩해 `verify`/`load`로 검증한다. 파일 크기 10MiB, 원본 최대 변 8192px, 최대 2400만 픽셀 제한 및 Pillow 이미지 폭탄 방어를 적용한다. EXIF 방향 보정, 투명 배경 흰색 합성, RGB, LANCZOS 축소, 최대 긴 변 1536px, JPEG 품질 85를 적용하고, 작은 이미지는 확대하지 않으며 메타데이터를 제거한다. 두 이미지는 `asyncio.to_thread`/`gather`로 함께 전처리하고, 두 이미지를 모두 검증한 후에만 API를 호출한다. 한 요청에 Base64 이미지 블록 두 개와 슬롯 JSON을 함께 보낸다.
 
-최종 모델 claude-sonnet-5-5, V3 프롬프트, Schema B, max_tokens=1600, timeout=60초, SDK max_retries=0. Structured output JSON Schema와 Pydantic 검증을 함께 적용한다. 응답 중단 사유가 end_turn이 아니거나 슬롯 계약을 위반하면 결과를 사용하지 않는다. `max_tokens=1600`은 thinking을 포함한 총 응답 토큰 상한이다. thinking·effort는 명시하지 않았으며, #33에서 활성화 전 명시가 요구됐다.
+최종 모델 claude-sonnet-5-5, V3 프롬프트, Schema B, max_tokens=1600, timeout=60초, SDK max_retries=0. Structured output JSON Schema와 Pydantic 검증을 함께 적용한다. 응답 중단 사유가 end_turn이 아니거나 슬롯 계약을 위반하면 결과를 사용하지 않는다. `max_tokens=1600`은 thinking을 포함한 총 응답 토큰 상한이다. thinking·effort는 명시하지 않았다. PR #29 리뷰에서 활성화 전 명시가 요구됐고 #33에서 추적한다.
 
 ## 6. 오류 및 운영 로그 연계
 | 유형 | 처리 |
@@ -105,7 +105,7 @@ Wiring은 `INTAKE_ADAPTER=claude`가 선택됐을 때만 Claude 어댑터와 SDK
 
 API 예외는 `from None`으로 일반 traceback의 원본 SDK 예외 표시를 억제한다. 메시지 마스킹은 모든 형태의 민감정보 제거를 보증하지 않으므로 원본 응답·로그 접근을 제한한다.
 
-팀 분석 실행기에서 `var/logs/intake.jsonl`에 photo_id와 결과 메타데이터를 연계하고 작업 성공/실패 상태를 관리한다. 입력 이미지, API 키, 인증 헤더를 로그에 남기지 않는다. 실패 시 원본 응답 저장 정책은 팀 규격을 따르되 개인정보 보호를 적용한다. 재시도는 상위 실행기의 팀 정책(자동 재시도 1회)에 맡기며 어댑터는 반복 호출하거나 fake로 자동 대체하지 않는다. 이미지 전체 판단 불가 및 부분 판단 불가의 저장·집계 처리는 팀 규격에 따른다. 분석 로그(`var/logs/intake.jsonl`) 연계는 실제 백엔드 1건에서 확인했고(§9), 재시도·최종 실패·판단 불가 저장은 검증하지 않았다(§10).
+팀 분석 실행기에서 `var/logs/intake.jsonl`에 photo_id와 결과 메타데이터를 연계하고 작업 성공/실패 상태를 관리한다. 입력 이미지, API 키, 인증 헤더를 로그에 남기지 않는다. 실패 시 원본 응답 저장 정책은 팀 규격을 따르되 개인정보 보호를 적용한다. 재시도는 상위 실행기의 팀 정책(자동 재시도 1회)에 맡기며 어댑터는 반복 호출하거나 fake로 자동 대체하지 않는다. 이미지 전체 판단 불가 및 부분 판단 불가의 저장·집계 처리는 팀 규격에 따른다. 분석 로그(`var/logs/intake.jsonl`) 연계는 실제 백엔드 1건에서 확인했고(§9.3), 재시도·최종 실패·판단 불가 저장은 검증하지 않았다(§10).
 
 ## 7. 클라이언트 종료
 `ClaudeIntakeEstimator.aclose()`가 구현되어 있다. 팀 lifespan 종료 시 진행 중인 작업을 종료/대기한 뒤 Claude 클라이언트를 닫도록 연계한다. 시작 실패 시 자원 정리도 고려한다. 팀 공통 runtime/lifespan은 이번 VLM 변경에서 수정하지 않았다.
@@ -129,7 +129,7 @@ uv run --no-sync python -m scripts.eval_intake ../var/intake_eval/request_01.jso
 }
 ```
 
-CLI는 팀 공통 결과 JSON을 표준 출력으로 반환하고 비동기 context manager로 SDK 클라이언트를 정리한다. 독립 실험의 버전 비교 및 JSONL 통계 기록 기능은 이 CLI에 이식하지 않았다. CLI help 및 import 검증 완료, 실제 API 실행은 팀 통합 시 확인한다.
+CLI는 팀 공통 결과 JSON을 표준 출력으로 반환하고 비동기 context manager로 SDK 클라이언트를 정리한다. 독립 실험의 버전 비교 및 JSONL 통계 기록 기능은 이 CLI에 이식하지 않았다. CLI help 및 import는 검증했다. 평가 CLI를 통한 실제 API 호출은 검증하지 않았다(§10).
 
 ## 9. 테스트 및 검증 결과
 
@@ -164,7 +164,7 @@ Windows에서 실행하지 못한 공통 계약·Wiring·심볼릭 링크 테스
 - 확인한 서버 로그 구간에 WARNING/ERROR가 없었다.
 
 ### 9.4 재현 명령
-아래 요청은 실제 Claude API를 호출한다. 해당 날짜의 끼니·발주 정보를 먼저 확인하고 실행한다. #33 해결 전 공통 서비스 활성화 절차로 쓰지 않는다.
+아래 요청은 실제 Claude API를 호출한다. 해당 날짜의 끼니·발주 정보를 먼저 확인하고 실행한다. 기준 사진을 등록하면 그 끼니의 기존 식후 사진이 다시 분석 대기열에 들어가 추가 호출이 생길 수 있으므로 격리한 `VAR_DIR`에서 실행한다. #33 해결 전 공통 서비스 활성화 절차로 쓰지 않는다.
 
 ```bash
 BASE_URL="http://127.0.0.1:8000"
