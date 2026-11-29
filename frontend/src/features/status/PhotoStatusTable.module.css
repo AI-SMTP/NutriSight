@@ -1,9 +1,10 @@
-/* 화면 ④ 사진 처리 상태 표 */
+/* 화면 ④ 사진 처리 상태 표: 회색 앱 바탕 위 흰 카드 */
 .table {
   width: 100%;
+  border: 1px solid var(--color-line);
   border-spacing: 0;
   background: var(--color-surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   color: var(--color-text);
 }
 
@@ -19,6 +20,11 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--color-line);
   vertical-align: top;
+}
+
+/* 마지막 줄은 카드 테두리와 겹치지 않게 아래 선을 지운다 */
+.table tbody tr:last-child .cell {
+  border-bottom: 0;
 }
 
 .name {

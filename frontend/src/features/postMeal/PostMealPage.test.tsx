@@ -1,7 +1,7 @@
 // 화면 ② 식후 사진 테스트(`docs/specs/frontend-shell-upload.md` '식후 사진 화면' 1~5·7번, '테스트와 E2E' 화면 ② 흐름).
 // 기본 MSW 핸들러와 픽스처를 쓴다. 점심: 기준 사진 있음, NS01 금식, NS03·NS08 미기록, NS04·NS09 처리 중,
 // NS02·NS07·NS10 완료, NS05 재촬영 필요, NS06 완료 · 전량 거부. 저녁: 기준 사진 없음, 모두 미기록.
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 
@@ -134,6 +134,21 @@ describe("화면 ② 환자 목록과 업로드 현황", () => {
     // 사진을 고르기 전에는 업로드할 수 없다
     expect(postMealControls().submit).toBeDisabled();
     expect(screen.queryByText(POST_MEAL_TEXT.notRecordable)).not.toBeInTheDocument();
+  });
+
+  it("고른 환자 이름을 업로드 제목 옆에 보이고, 제목 이름은 '사진 올리기' 그대로다", async () => {
+    const user = userEvent.setup();
+    renderRoute("/post-meal");
+    await waitForOrders();
+    const title = screen.getByRole("heading", { level: 2, name: "사진 올리기" });
+    const head = title.parentElement as HTMLElement;
+    // 고르기 전에는 이름이 없다
+    expect(within(head).queryByText("NS03")).not.toBeInTheDocument();
+
+    await user.click(patientItem("NS03"));
+
+    expect(within(head).getByText("NS03")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "사진 올리기" })).toBe(title);
   });
 
   it.each([

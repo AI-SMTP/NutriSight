@@ -4,11 +4,16 @@
   color: var(--color-text);
 }
 
+/* 날짜·끼니 선택: 회색 앱 바탕 위 흰 카드 */
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .dateLabel {

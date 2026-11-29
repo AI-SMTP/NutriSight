@@ -26,9 +26,30 @@
   color: var(--color-text);
 }
 
+/* 흰 카드 묶음: 회색 앱 바탕(--color-bg) 위에 둔다. 화면 ③ 패널도 이 클래스를 함께 쓴다 */
 .panel {
   display: grid;
   gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+/* 카드 제목 줄: 제목과 옆 글자(② 고른 환자 이름)를 한 줄에 둔다 */
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panelAside {
+  margin: 0;
+  color: var(--color-primary-strong);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .panelTitle {

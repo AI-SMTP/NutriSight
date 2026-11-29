@@ -77,16 +77,21 @@ export interface UploadPanelFrameProps {
   children: ReactNode;
   /** 제목 ref. 확인 시트가 요청 없이 닫힐 때 대신 포커스를 줄 곳으로 화면이 함께 쓴다 */
   titleRef: RefObject<HTMLHeadingElement | null>;
+  /** 제목 옆(h2 밖)에 둘 내용. 화면 ②는 고른 환자 이름을 넘긴다. 제목 이름은 "사진 올리기" 그대로다 */
+  titleAside?: ReactNode;
 }
 
 /** 업로드 영역 틀: 요청이 시작되면 포커스를 받는 "사진 올리기" 제목 아래에 화면별 내용을 둔다 */
-export function UploadPanelFrame({ busy, children, titleRef }: UploadPanelFrameProps) {
+export function UploadPanelFrame({ busy, children, titleRef, titleAside }: UploadPanelFrameProps) {
   useFocusWhileBusy(busy, titleRef);
   return (
     <div className={styles.panel}>
-      <h2 ref={titleRef} className={styles.panelTitle} tabIndex={-1}>
-        사진 올리기
-      </h2>
+      <div className={styles.panelHead}>
+        <h2 ref={titleRef} className={styles.panelTitle} tabIndex={-1}>
+          사진 올리기
+        </h2>
+        {titleAside != null && <p className={styles.panelAside}>{titleAside}</p>}
+      </div>
       {children}
     </div>
   );
