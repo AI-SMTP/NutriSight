@@ -1,27 +1,22 @@
-# NutriSight RAG — 문서 허브
+# docs/research — 설계 전 검토와 참고 자료
 
-> 마지막 정리: **2026-11-28 KST** · 코드 기준 `HJ-GJ/NutriSight@b7801cf`
+구현 전에 기술 가능성을 검토한 문서, 코드가 읽는 원본 자료의 출처 목록, 화면 디자인 참고 자료를 둔다. 구현된 기능의 설명은 `docs/specs/`에, 실험 결과는 `docs/` 아래 실험 보고서에 둔다.
 
-**지금 어디까지 왔나?** RAG 검색기와 안정화·독립 벤치마킹은 진행되었습니다. 팀 원본의 T2 동기화와 Draft PR, 실제 T5 Agent/의료 안전성 검증은 **아직 수행 전**입니다.
+## 하위 항목
 
-| 읽는 순서 | 문서 | 사용하는 때 |
-| --- | --- | --- |
-| 1 | [마스터 진행 보고서](RAG_PROGRESS_MASTER.md) | **현재 상태, 단계별 구현·발견·결정·다음 할 일** |
-| 2 | [2026-11-28 독립 성능평가](RAG_EVALUATION_2026-11-28.md) | 38질의/195테스트, 모델 선택과 실패 이유, 수치 근거 |
-| 3 | [RAG 초기 구현·실험 기록](rag-implementation-notes.md) | **과거** 3종·1,077청크·192테스트 결과와 구현 상세; 최신 수치 아님 |
-| 4 | [T5 Agent 인계서](rag-agent-handoff.md) | 함수 계약, 인용, 예외, 모델 선택과 안전 경계 |
-| 5 | [원문 출처 목록](rag-sources/README.md) | 출처 URL·원문 파일 로컬 배치; 재배포 파일은 미포함 |
+| 항목 | 내용 |
+| --- | --- |
+| [intake-estimation-feasibility.md](intake-estimation-feasibility.md) | 식전·식후 사진 기반 섭취량 판단 가능성 검토 (OpenCV · VLM) |
+| [research-backend-skeleton-contracts-20261127143753.md](research-backend-skeleton-contracts-20261127143753.md) | FastAPI 골격·모듈 계약·Fake·계약 테스트 패턴 조사 |
+| [rag-sources/](rag-sources/README.md) | 가이드라인 검색이 쓰는 의료 문헌 원문의 출처 목록. 코드가 이 목록의 표를 읽는다 |
+| `design-md/` | 화면 디자인 참고 자료 (서비스별 `DESIGN.md`와 미리보기) |
 
-## 단계별 보고 운영 규칙
+## RAG 문서
 
-1. **구현 보고:** 어떤 기능·코드·테스트를 변경했는가(커밋 SHA와 변경 파일).
-2. **검증 보고:** 어떤 코퍼스·질의·모델·기준으로 실제 측정했는가(성공/실패, 증거).
-3. **문제 보고:** 재현 가능한 실패·원인 **가설**·영향·우선순위·담당.
-4. **다음 단계 계획:** 의존 관계·완료 기준·승인 필요 사항·롤백 방안.
-5. **승인 기록:** 형주·팀 검토 후 결정된 내용만 확정으로 표시.
+가이드라인 검색(RAG) 문서는 아래 세 개가 정본이다.
 
-매 단계에 대해 `YYYY-MM-DD` 날짜가 들어간 새 실험 보고서를 추가하고, [마스터 진행 보고서](RAG_PROGRESS_MASTER.md)의 진행표·결정 로그만 갱신합니다. 과거 기록은 남겨 비교 가능하도록 합니다.
+- [가이드라인 검색 참조 문서](../specs/guideline-search.md): 검색기 구조, 계약, 모드, 환경 변수, 안전 가드, 제한
+- [RAG 시연 환경 설치 가이드](../rag-integration-guide.md): 원문 배치, 해시 감사, 색인 준비, 기동, 장애 전환
+- [RAG 실험 보고서](../rag-experiment-report.md): BM25·Small·Large·Hybrid·Reranker 비교와 한계
 
-**기본 원칙:** 새 원문 PDF/XML, API 키, 로컬 Chroma DB, 실제 환자 개인정보를 커밋하지 않습니다. 팀 원본 `develop` 및 `main`은 리뷰·승인 없이 수정하거나 병합하지 않습니다.
-
-관련 팀 이슈: [#14 RAG 협의](https://github.com/AI-SMTP/NutriSight/issues/14) · [#6 T5 에이전트](https://github.com/AI-SMTP/NutriSight/issues/6)
+2026-11-27~28의 RAG 작업 기록은 위 세 문서로 옮겼다. 원래 문서는 git 이력과 PR #18·#27에서 볼 수 있다.
