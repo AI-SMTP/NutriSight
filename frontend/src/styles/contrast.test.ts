@@ -91,6 +91,8 @@ const CHART_TOKENS = [
   "color-chart-line",
   "color-chart-baseline",
   "color-chart-prescription",
+  "color-chart-energy",
+  "color-chart-protein",
 ] as const;
 
 // 차트 선은 글자가 아닌 그래픽이라 WCAG 1.4.11 기준 3:1을 표면 위에서 지킨다.
@@ -107,6 +109,11 @@ describe("데스크 화면 토큰", () => {
 
   it("경고 수준 색 3종은 서로 다르다", () => {
     expect(new Set(ALERT_TOKENS.map((token) => hexOf(token))).size).toBe(3);
+  });
+
+  it("섭취 추이의 열량·단백질 선 색은 서로 다르고 처방 표시선 색과도 다르다", () => {
+    const lines = ["color-chart-energy", "color-chart-protein", "color-chart-prescription"];
+    expect(new Set(lines.map((token) => hexOf(token))).size).toBe(3);
   });
 
   it.each(CHART_TOKENS)("%s / color-surface 대비가 3:1 이상이다", (token) => {

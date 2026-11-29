@@ -7,6 +7,7 @@ import mealStyles from "../shared/MealScreen.module.css";
 import { RESOURCE_MESSAGES } from "../shared/ResourcePanel";
 import { AlertPanel } from "./AlertPanel";
 import styles from "./DoctorPage.module.css";
+import { IntakeTrend } from "./IntakeTrend";
 import { DOCTOR_MESSAGES, PANEL_TITLES } from "./messages";
 import { PatientList } from "./PatientList";
 import { PrescriptionHistory } from "./PrescriptionHistory";
@@ -55,11 +56,12 @@ function DoctorBody({ patientId, screen }: DoctorViewProps) {
   }
 }
 
-/** 보는 환자의 패널들. 섭취 추이·추천 카드 패널은 이 자리에 붙는다 */
+/** 보는 환자의 패널들. 추천 카드 패널은 이 자리에 붙는다 */
 function PatientPanels({ screen }: { screen: DoctorScreen }) {
   return (
     <>
       <SummaryCard resource={screen.detail} />
+      <IntakeTrend resource={screen.trend} />
       <AlertPanel resource={screen.alert} />
       <PrescriptionHistory resource={screen.prescriptions} />
     </>

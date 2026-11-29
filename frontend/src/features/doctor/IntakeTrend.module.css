@@ -1,0 +1,35 @@
+/* 섭취 추이 패널: 차트 영역과 같은 값의 날짜별 표. 표는 좁은 화면에서 가로로 스크롤한다.
+   칸 사이 간격은 화면 ④ 표(PhotoStatusTable)와 같이 border-spacing: 0으로 없앤다. */
+.chart {
+  min-width: 0;
+  color: var(--color-text-muted);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-spacing: 0;
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.cell {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.headCell {
+  border-bottom-color: var(--color-line-strong);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.dateCell {
+  font-weight: 600;
+  text-align: left;
+}
