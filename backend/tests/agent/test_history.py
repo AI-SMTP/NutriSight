@@ -37,6 +37,7 @@ from tests.agent.support import (
     DRAFT_TOOL,
     SUMMARY_TOOL,
     THREAD_ID,
+    committed_messages,
     make_agent,
     make_scope,
     memory_cards,
@@ -114,13 +115,6 @@ async def drain(
         **kwargs,
     ):
         pass
-
-
-async def committed_messages(
-    checkpointer: BaseCheckpointSaver[Any], config: RunnableConfig
-) -> list[BaseMessage]:
-    """확정된 체크포인트의 메시지. 스레드가 없으면 빈 목록."""
-    return checkpoint_messages(saved) if (saved := await checkpointer.aget_tuple(config)) else []
 
 
 def unpaired(messages: Sequence[BaseMessage]) -> list[str]:

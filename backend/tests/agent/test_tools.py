@@ -86,7 +86,8 @@ def _failure(message: Any) -> str:
     assert result["ok"] is False
     assert result["message"]
     assert message.status == "success"  # 예상한 실패는 예외가 아니라 결과다
-    assert set(message.artifact) == {"summary"}
+    assert set(message.artifact) == {"summary", "ok"}
+    assert message.artifact["ok"] is False
     return result["reason"]
 
 
@@ -256,11 +257,12 @@ async def test_summary_body_keeps_korean_text_unescaped() -> None:
     assert "시금치나물" in message.content
 
 
-async def test_summary_artifact_has_only_summary() -> None:
+async def test_summary_artifact_has_summary_and_ok() -> None:
     message = await Tools(make_scope()).call(SUMMARY_TOOL, days=7)
 
-    assert set(message.artifact) == {"summary"}
+    assert set(message.artifact) == {"summary", "ok"}
     assert message.artifact["summary"]
+    assert message.artifact["ok"] is True
 
 
 @pytest.mark.parametrize("days", [1, 14])
@@ -306,7 +308,7 @@ async def test_search_gives_status_hits_and_review_flag() -> None:
         "requires_clinical_review": False,
         "abstain_reason": None,
     }
-    assert set(message.artifact) == {"summary"}
+    assert message.artifact == {"summary": message.artifact["summary"], "ok": True}
 
 
 async def test_search_asks_for_three_hits() -> None:
@@ -413,10 +415,15 @@ async def test_draft_success_artifact_has_plain_recommendation_id() -> None:
 
     artifact = (await tools.draft(KEEP_ALL)).artifact
 
-    assert set(artifact) == {"summary", "recommendation_id"}
+    assert set(artifact) == {"summary", "ok", "recommendation_id"}
     assert artifact["recommendation_id"] == ACTIVE_ID
+    assert artifact["ok"] is True
     assert type(artifact) is dict
-    assert {type(value) for value in artifact.values()} == {str}
+    assert {key: type(value) for key, value in artifact.items()} == {
+        "summary": str,
+        "ok": bool,
+        "recommendation_id": str,
+    }
 
 
 async def test_draft_can_edit_again_in_same_turn_after_success() -> None:

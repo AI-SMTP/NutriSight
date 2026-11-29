@@ -8,7 +8,8 @@
 로그(도구 이름·스레드 ID·예외 종류)를 남기고 `internal_error`로 돌려준다.
 모델은 한 응답에 함께 부른 도구들의 결과를 서로 보지 못한다. 그래서 카드를 기억한 그래프 단계와 같은
 단계의 수정은 "아직 읽지 않음"으로 거절한다(옛 카드 기준 초안이 새 시각으로 저장되지 않게).
-`artifact`는 화면 이벤트용이며 체크포인트에 남으므로 문자열만 담고 환자 본문을 넣지 않는다.
+`artifact`(`ToolArtifact`)는 화면 이벤트용이며 체크포인트에 남으므로 JSON 기본 값(문자열·bool)만
+담고 환자 본문을 넣지 않는다. 성공 여부 `ok`는 artifact가 정하며 화면은 결과 본문을 읽지 않는다.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Protocol
+from typing import Any, NotRequired, Protocol, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
@@ -53,7 +54,16 @@ HIT_TEXT_MAX = 800
 # langgraph가 태스크 config의 metadata에 넣는 단계 번호. 한 응답의 도구 호출은 값이 같다.
 STEP_KEY = "langgraph_step"
 
-ToolResult = tuple[str, dict[str, str]]  # (모델에 주는 JSON 문자열, artifact)
+
+class ToolArtifact(TypedDict):
+    """도구 결과의 화면용 정보. 스트림 변환은 이것만 읽는다."""
+
+    summary: str  # 화면 요약(고정 문장 또는 개수만 담은 문장)
+    ok: bool  # 도구가 뜻한 일을 해냈는지. 예상한 실패·경계에서 잡은 오류는 False
+    recommendation_id: NotRequired[str]  # 카드 저장이 커밋됐을 때만
+
+
+ToolResult = tuple[str, ToolArtifact]  # (모델에 주는 JSON 문자열, artifact)
 
 # 실패 사유 → (모델에 주는 문장, 화면 요약). 예외 문자열을 싣지 않는 고정 문장이다.
 _FAILURES: dict[str, tuple[str, str]] = {
@@ -188,13 +198,23 @@ class DraftPrescriptionArgs(BaseModel):
     )
 
 
-def _result(payload: dict[str, Any], summary: str, **artifact: str) -> ToolResult:
-    return json.dumps(payload, ensure_ascii=False), {"summary": summary, **artifact}
+def _result(
+    payload: dict[str, Any],
+    summary: str,
+    *,
+    ok: bool = True,
+    recommendation_id: str | None = None,
+) -> ToolResult:
+    artifact = ToolArtifact(summary=summary, ok=ok)
+    if recommendation_id is not None:
+        artifact["recommendation_id"] = recommendation_id
+    return json.dumps(payload, ensure_ascii=False), artifact
 
 
 def _failure(reason: str, **extra: Any) -> ToolResult:
     message, summary = _FAILURES[reason]
-    return _result({"ok": False, "reason": reason, "message": message, **extra}, summary)
+    payload = {"ok": False, "reason": reason, "message": message, **extra}
+    return _result(payload, summary, ok=False)
 
 
 def _card_payload(card: RecommendationCard | None) -> dict[str, Any] | None:

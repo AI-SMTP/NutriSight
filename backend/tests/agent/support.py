@@ -24,6 +24,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 
 from app.recommender.agent.graph import RECURSION_LIMIT, build_chat_agent
+from app.recommender.agent.history import checkpoint_messages
 from app.recommender.agent.memory_cards import InMemoryChatCards
 from app.recommender.agent.tools import ChatCards, PatientScope, build_patient_tools
 from app.recommender.fake_guideline import FakeGuidelineSearch
@@ -199,6 +200,13 @@ class ScriptedModel(BaseChatModel):
 def thread_config(thread_id: str = THREAD_ID) -> RunnableConfig:
     """`thread_id`(기본 `THREAD_ID`) 스레드의 그래프 실행 설정."""
     return {"configurable": {"thread_id": thread_id}, "recursion_limit": RECURSION_LIMIT}
+
+
+async def committed_messages(
+    checkpointer: BaseCheckpointSaver[Any], config: RunnableConfig
+) -> list[BaseMessage]:
+    """확정된 체크포인트의 메시지. 스레드가 없으면 빈 목록."""
+    return checkpoint_messages(saved) if (saved := await checkpointer.aget_tuple(config)) else []
 
 
 def tool_call_message(*calls: tuple[str, str, dict[str, Any]]) -> AIMessage:
