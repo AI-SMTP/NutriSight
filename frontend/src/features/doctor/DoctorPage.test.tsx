@@ -201,6 +201,61 @@ describe("화면 ③ 요약·경고·처방 이력 패널", () => {
     expect(alertValue("미기록 끼니")).toBe("0끼");
   });
 
+  it("요약 영역 환자 이름 옆에 경고 수준 배지가 보이고 tone이 경고 수준과 같다", async () => {
+    const user = userEvent.setup();
+    renderRoute("/doctor/NS03");
+    await waitForDoctorReady();
+
+    const heading = within(region("요약")).getByRole("heading", { name: "NS03 · 302호" });
+    const caution = within(region("요약")).getByText("주의");
+    expect(caution).toHaveAttribute("data-tone", "caution");
+    expect(caution.parentElement).toBe(heading.parentElement);
+
+    await user.click(patientLink("NS01"));
+    await waitForDoctorReady();
+    const noAlert = within(region("요약")).getByText("판정 없음");
+    expect(noAlert).toHaveAttribute("data-tone", "neutral");
+    expect(within(region("요약")).getByRole("heading", { name: "NS01 · 301호" })).toBeVisible();
+  });
+
+  it("요약 영역 배지는 경고 판정을 불러오는 동안에는 보이지 않는다", async () => {
+    const held = deferred<void>();
+    server.use(
+      http.get("/api/patients/NS03/alert", async () => {
+        await held.promise;
+        return HttpResponse.json(alertOf("NS03"));
+      }),
+    );
+    renderRoute("/doctor/NS03");
+    await waitFor(() =>
+      expect(within(region("요약")).getByRole("heading", { name: "NS03 · 302호" })).toBeVisible(),
+    );
+
+    expect(within(region("요약")).queryByText("주의")).not.toBeInTheDocument();
+    held.resolve();
+    await waitFor(() => expect(within(region("요약")).getByText("주의")).toBeInTheDocument());
+  });
+
+  it("경고 패널의 영양소별 평균 칸은 부족 영양소만 data-short=true다", async () => {
+    const user = userEvent.setup();
+    renderRoute("/doctor/NS10");
+    await waitForDoctorReady();
+
+    const shortOf = () =>
+      within(region("섭취 부족 위험"))
+        .getAllByRole("listitem")
+        .map((item) => item.getAttribute("data-short"));
+    expect(shortOf()).toEqual(["true", "true"]);
+
+    await user.click(patientLink("NS03"));
+    await waitForDoctorReady();
+    expect(shortOf()).toEqual(["true", "false"]);
+
+    await user.click(patientLink("NS02"));
+    await waitForDoctorReady();
+    expect(shortOf()).toEqual(["false", "false"]);
+  });
+
   it("판정이 없으면(null) 경고 패널은 '판정 없음'이다", async () => {
     renderRoute("/doctor/NS01");
     await waitForDoctorReady();

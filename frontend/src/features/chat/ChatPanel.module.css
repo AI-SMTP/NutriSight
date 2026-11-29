@@ -9,9 +9,11 @@
   min-width: 0;
 }
 
-/* 스레드 고르기 */
+/* 스레드 고르기. 열 너비를 대화 영역에 묶는다(minmax(0, 1fr), min-width: 0): 긴 스레드 이름이 고르기 상자의
+   고유 너비를 늘려도 줄이 영역 밖으로 늘어나지 않고 고르기 상자가 줄어든다 */
 .threads {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -20,6 +22,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 /* 고르기·입력칸 공통 입력 상자 */
