@@ -279,6 +279,7 @@ class RecommendationGenerator(Protocol):
 - 생성 함수 형태는 `Callable[[Settings, GeneratorInputs], RecommendationGenerator]`다. `GeneratorInputs`(frozen dataclass)는 `patient_data: PatientDataPort`, `guideline_search: GuidelineSearch`를 담고, `build_components`가 `app.state`와 같은 인스턴스를 넘긴다. `fake`는 입력을 쓰지 않는다.
 - `real`(`_build_agent_generator`)은 함수 안에서 `app.recommender.agent_generator`를 import하므로 기본 구성에서는 이 모듈이 로드되지 않는다. 모델은 `AGENT` 값과 무관하게 `_build_real_agent_model(settings, "RECOMMENDER=real")`로 실제 `ChatAnthropic`을 따로 만들며 `AGENT_MODEL`·`AGENT_EFFORT`·`AGENT_MAX_TOKENS`·`AGENT_TURN_TIMEOUT_S`를 대화 모델과 함께 쓴다. `AGENT=fake`여도 대화는 가짜 모델, 카드 생성은 실제 모델이다.
 - `ANTHROPIC_API_KEY`가 없거나 공백이면 앱 생성 때 `ConfigError("RECOMMENDER=real requires ANTHROPIC_API_KEY")`다. `AGENT=real`의 키 누락 메시지는 그대로다.
+- `real`은 `PATIENT_DATA=sqlite`를 전제로 한다. 생성 서비스는 `db_path`의 SQLite에서 스냅샷과 `alert_id`를 읽고 생성기 도구는 `GeneratorInputs.patient_data`를 읽으므로, `PATIENT_DATA=fake`와 함께 쓰면 두 출처가 갈린다. 조합을 막지는 않는다.
 
 **결과 검증**: 생성기 결과는 저장 전에 `item_rules.validate_generated_card`로 전체 필드를 검사한다. 같은 규칙 함수를 Pydantic 검증기(`ItemInput`)와 포트 저장(`save_items`, 위반 시 `ValueError`)이 함께 쓴다.
 
@@ -332,6 +333,7 @@ create_recommendation(mode)
 - 호출마다 `PatientScope`와 그래프를 새로 만들고 체크포인터는 없다. 시연일은 `summary.period_end`다.
 - 사용자 메시지는 상수 `CARD_REQUEST`(`"이 환자의 추천 카드를 만들어 줘"`)다. 환자 정보는 메시지에 넣지 않고 그래프가 `get_intake_summary`·`search_guidelines` 도구로 조회한다. 도구가 현재 카드(의사가 고친 항목 포함)도 결과에 싣는다.
 - `ReadOnlyCards`는 `ChatCards`를 구현한다. `current()`는 `patient_data.get_recommendation(patient_id)`를 부르고 `save()`는 `RuntimeError`다. 카드 그래프는 읽기 도구만 붙이므로 `save()`가 불리는 경로는 없다.
+- 카드의 `alert_id`는 생성 서비스가 읽은 스냅샷 기준이고, 모델이 보는 섭취·경고 데이터는 도구가 조회한 시점(수 초 뒤) 기준이다. 그 사이 다른 끼니의 판정이 저장되면 둘이 어긋날 수 있다. 파일럿 시연에서는 확률이 낮아 그대로 두고, 맞출 필요가 생기면 요약을 도구 결과 기본값으로 넘기는 방식을 별도 토픽에서 검토하는 것을 제안한다.
 - `ainvoke`는 `langsmith.tracing_context(enabled=False)`로 감싼다. 환경 변수와 무관하게 환자 정보가 외부 추적 서비스로 나가지 않는다(대화 턴·위험 확인 스크립트와 같은 방식).
 - 생성기 안에서 재시도하지 않는다. `ChatAnthropic`의 `max_retries=1`과 '다시 만들기' 버튼이 재시도 수단이다.
 - 생성기는 성공 시 로그를 남기지 않는다. 런타임 생성(auto·manual)의 로그는 기존 생성 서비스 로그뿐이다.
