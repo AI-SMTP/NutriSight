@@ -1,11 +1,18 @@
 // SSE 구독 Provider(api/events.tsx) 테스트. 연결은 모의 버스를 발행기로 쓰는 주입식 연결이다.
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 
 import { createEventBus } from "../mocks/eventBus";
 import { createMockConnect } from "../test/mockConnect";
-import { SystemEventsProvider, useSystemEvents, type SystemEventsHandlers } from "./events";
+import {
+  parsePhotoStatusChanged,
+  SystemEventsProvider,
+  useSystemEvents,
+  useSystemEventsState,
+  type SystemEventsHandlers,
+} from "./events";
 import { PHOTO_STATUS_CHANGED_EVENT, type PhotoStatusChangedEvent } from "./provisional";
+import type { SystemEvent } from "./systemEvents";
 
 const LUNCH = "2026-11-27_lunch_general";
 
@@ -277,5 +284,163 @@ describe("useSystemEvents", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("onSystemEvent", () => {
+  const AT = "2026-11-27T12:00:00.000Z";
+  const OTHER_EVENTS: readonly SystemEvent[] = [
+    {
+      name: "intake.updated",
+      data: {
+        patient_id: "NS03",
+        meal_order_id: "NS03_2026-11-27_lunch",
+        date: "2026-11-27",
+        at: AT,
+      },
+    },
+    {
+      name: "alert.changed",
+      data: {
+        patient_id: "NS03",
+        alert_id: "alert_1",
+        level: "warning",
+        previous_level: "caution",
+        at: AT,
+      },
+    },
+    {
+      name: "recommendation.created",
+      data: { recommendation_id: "rec_1", patient_id: "NS03", status: "active", at: AT },
+    },
+    {
+      name: "recommendation.updated",
+      data: {
+        recommendation_id: "rec_1",
+        patient_id: "NS03",
+        modified_by: "doctor",
+        thread_id: null,
+        at: AT,
+      },
+    },
+    {
+      name: "prescription.confirmed",
+      data: { prescription_id: "rx_1", patient_id: "NS03", recommendation_id: "rec_1", at: AT },
+    },
+  ];
+
+  function setupSystem() {
+    const onSystemEvent = vi.fn<(event: SystemEvent) => void>();
+    const result = setup({ onSystemEvent });
+    act(() => result.mock.open());
+    return { ...result, onSystemEvent };
+  }
+
+  it("사진 외 5종을 이름별 유니온으로 넘기고 onPhotoStatusChanged는 부르지 않는다", () => {
+    const { bus, onSystemEvent, onPhotoStatusChanged } = setupSystem();
+
+    act(() => {
+      for (const event of OTHER_EVENTS) bus.publishSystem(event);
+    });
+
+    expect(onSystemEvent.mock.calls.map(([event]) => event)).toEqual(OTHER_EVENTS);
+    expect(onPhotoStatusChanged).not.toHaveBeenCalled();
+  });
+
+  it("photo.status_changed는 onSystemEvent와 onPhotoStatusChanged에 모두 넘긴다", () => {
+    const { bus, onSystemEvent, onPhotoStatusChanged } = setupSystem();
+
+    act(() => bus.publish(POST_EVENT));
+
+    expect(onSystemEvent).toHaveBeenCalledTimes(1);
+    expect(onSystemEvent).toHaveBeenCalledWith({
+      name: PHOTO_STATUS_CHANGED_EVENT,
+      data: POST_EVENT,
+    });
+    expect(onPhotoStatusChanged).toHaveBeenCalledTimes(1);
+    expect(onPhotoStatusChanged).toHaveBeenCalledWith(POST_EVENT);
+  });
+
+  it.each([
+    // 필드별 거부 규칙은 systemEvents.test.ts가 검사한다. 여기서는 파싱 실패를 넘기지 않는지만 본다.
+    ["intake.updated", JSON.stringify({ patient_id: "NS03", date: 20261127 })],
+    ["recommendation.created", "not-json"],
+  ])("형식이 맞지 않는 %s 이벤트는 넘기지 않는다", (name, data) => {
+    const { mock, onSystemEvent, onPhotoStatusChanged } = setupSystem();
+
+    act(() => mock.connections[0]?.emitRawAs(name, data));
+
+    expect(onSystemEvent).not.toHaveBeenCalled();
+    expect(onPhotoStatusChanged).not.toHaveBeenCalled();
+  });
+
+  it("이름이 6종이 아닌 이벤트는 넘기지 않는다", () => {
+    const { mock, onSystemEvent } = setupSystem();
+
+    act(() =>
+      mock.connections[0]?.emitRawAs("unknown.event", JSON.stringify({ patient_id: "NS03" })),
+    );
+
+    expect(onSystemEvent).not.toHaveBeenCalled();
+  });
+
+  it("onSystemEvent 없이 onPhotoStatusChanged만 구독해도 사진 외 이벤트에서 오류가 나지 않는다", () => {
+    const { bus, mock, onPhotoStatusChanged } = setup();
+    act(() => mock.open());
+
+    act(() => bus.publishSystem(OTHER_EVENTS[0]!));
+
+    expect(onPhotoStatusChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("useSystemEventsState", () => {
+  function StateView() {
+    return <p>{useSystemEventsState()}</p>;
+  }
+
+  it("open 전에는 connecting, open 뒤에는 open, error 뒤에는 다시 connecting이다", () => {
+    const mock = createMockConnect(createEventBus());
+    render(
+      <SystemEventsProvider connect={mock.connect}>
+        <StateView />
+      </SystemEventsProvider>,
+    );
+    expect(screen.getByText("connecting")).toBeInTheDocument();
+
+    act(() => mock.open());
+    expect(screen.getByText("open")).toBeInTheDocument();
+
+    act(() => {
+      mock.connections[0]?.dispatchEvent(new Event("error"));
+    });
+    expect(screen.getByText("connecting")).toBeInTheDocument();
+
+    act(() => mock.open());
+    expect(screen.getByText("open")).toBeInTheDocument();
+  });
+
+  it("Provider 밖에서 쓰면 오류를 던진다", () => {
+    const spy = vi.spyOn(globalThis.console, "error").mockImplementation(() => {});
+    try {
+      expect(() => render(<StateView />)).toThrow(/SystemEventsProvider/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("parsePhotoStatusChanged", () => {
+  it("사진 이벤트 데이터를 읽고, 형식이 맞지 않으면 null을 돌려준다", () => {
+    const valid = new MessageEvent(PHOTO_STATUS_CHANGED_EVENT, {
+      data: JSON.stringify(POST_EVENT),
+    });
+    const invalid = new MessageEvent(PHOTO_STATUS_CHANGED_EVENT, {
+      data: JSON.stringify({ photo_id: "p1" }),
+    });
+
+    expect(parsePhotoStatusChanged(valid)).toEqual(POST_EVENT);
+    expect(parsePhotoStatusChanged(invalid)).toBeNull();
+    expect(parsePhotoStatusChanged(new Event(PHOTO_STATUS_CHANGED_EVENT))).toBeNull();
   });
 });
