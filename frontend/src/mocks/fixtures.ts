@@ -19,7 +19,7 @@ import {
   type MealScenario,
   type PhotoSeed,
 } from "./scenarios";
-import type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
+import type { MockChat, MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
 
 export type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
 export type { ClinicalOverrides } from "./clinicalFixtures";
@@ -228,6 +228,18 @@ function applyPatches<T extends object>(
   );
 }
 
+/** 빈 대화 상태(스레드·메시지·실행 중 턴·주입 표시 없음) */
+function emptyChat(): MockChat {
+  return {
+    threads: [],
+    messages: {},
+    running: [],
+    threadSeq: 1,
+    failNextTurn: null,
+    dropNextStream: false,
+  };
+}
+
 /** 픽스처 초기 상태를 매번 새 객체로 만든다 */
 export function createInitialState(options: { overrides?: StateOverrides } = {}): MockState {
   const meals = MEALS.map(buildMeal);
@@ -262,5 +274,6 @@ export function createInitialState(options: { overrides?: StateOverrides } = {})
     }),
     alertScenarios: { ...alertScenarios },
     failNext: [...failNext],
+    chat: emptyChat(),
   };
 }

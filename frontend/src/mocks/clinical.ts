@@ -9,6 +9,7 @@
  *   돌려준다. 핸들러가 성공한 상태를 저장하고 `events`를 차례로 발행한다.
  * - 시각은 시스템 시계가 아니라 시연일에 고정한 모의 시계(`tick`)로 만든다.
  */
+import type { components } from "../api/generated/schema";
 import type { ItemInput, Prescription, Recommendation, RecommendationItem } from "../api/patients";
 import type { ConflictReason } from "../api/provisional";
 import type { SystemEvent } from "../api/systemEvents";
@@ -34,7 +35,8 @@ export type ClinicalResult<T> = WriteSuccess<T> | (WriteFailure & { readonly det
 
 type Failure = Extract<ClinicalResult<never>, { ok: false }>;
 
-const NOT_FOUND: Failure = { ok: false, status: 404, detail: NOT_FOUND_DETAIL };
+/** 없는 대상 404 결과(대화 모의 `chat.ts`도 쓴다) */
+export const NOT_FOUND: Failure = { ok: false, status: 404, detail: NOT_FOUND_DETAIL };
 
 function conflict(reason: ConflictReason): Failure {
   return { ok: false, status: 409, detail: reason };
@@ -158,21 +160,23 @@ function mergeDoctorEdit(card: Recommendation, inputs: readonly ItemInput[]): Re
 }
 
 /**
- * 카드 항목 수정 저장 공통부: 모의 시계를 한 칸 진행하고 `last_modified_by`·`thread_id: null`·`updated_at`을
- * 갱신해 카드를 교체한 뒤 `recommendation.updated`를 낸다. 의사 PATCH와 개발 전역의 외부 수정이 함께 쓴다.
+ * 카드 항목 수정 저장 공통부: 모의 시계를 한 칸 진행하고 `last_modified_by`·`thread_id`·`updated_at`을
+ * 갱신해 카드를 교체한 뒤 `recommendation.updated`를 낸다. 의사 PATCH·개발 전역의 외부 수정(`thread_id`
+ * 생략 → `null`)과 대화 수정(`chat` + 스레드 ID)이 함께 쓴다.
  */
 export function saveEditedCard(
   state: MockState,
   card: Recommendation,
   items: RecommendationItem[],
-  modifiedBy: "doctor" | "agent",
+  modifiedBy: components["schemas"]["ModifiedBy"],
+  threadId: string | null = null,
 ): ClinicalResult<Recommendation> {
   const [next, at] = tick(state);
   const updated: Recommendation = {
     ...card,
     items,
     last_modified_by: modifiedBy,
-    thread_id: null,
+    thread_id: threadId,
     updated_at: at,
   };
   return succeed(updateCard(next, updated), updated, {
@@ -181,7 +185,7 @@ export function saveEditedCard(
       recommendation_id: card.recommendation_id,
       patient_id: card.patient_id,
       modified_by: modifiedBy,
-      thread_id: null,
+      thread_id: threadId,
       at,
     },
   });

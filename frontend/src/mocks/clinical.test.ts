@@ -1,5 +1,13 @@
 // 임상 모의 상태 전이(clinical.ts) 테스트: 모의 시계, 시연일 추이, 요청 검증, 카드·처방 전이.
-import { cardOf, looseItem, NS10_CARD, OLD_STAMP } from "../test/clinicalApi";
+import {
+  cardOf,
+  expectOk,
+  initial,
+  looseItem,
+  NS10_CARD,
+  OLD_STAMP,
+  withCardStatus,
+} from "../test/clinicalApi";
 import { currentRecommendation, demoDayIntake, patientPrescriptions } from "./clinicalQueries";
 import {
   confirmRecommendation,
@@ -11,20 +19,11 @@ import {
   tick,
   type ClinicalResult,
 } from "./clinical";
-import { createInitialState, DEMO_DATE, mealOrderId, type StateOverrides } from "./fixtures";
+import { editByChat } from "./clinicalOutcome";
+import { DEMO_DATE, mealOrderId } from "./fixtures";
 import type { MockState } from "./types";
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}$/;
-
-function initial(overrides?: StateOverrides): MockState {
-  return createInitialState({ overrides });
-}
-
-function expectOk<T>(result: ClinicalResult<T>): Extract<ClinicalResult<T>, { ok: true }> {
-  if (!result.ok)
-    throw new Error(`성공해야 한다: ${result.status} ${JSON.stringify(result.detail)}`);
-  return result;
-}
 
 /** NS10 카드의 현재 `updated_at`을 담은 PATCH 본문 */
 function patchBody(state: MockState, items: unknown[] = [looseItem()]): Record<string, unknown> {
@@ -652,5 +651,78 @@ describe("쓰기 시각과 이벤트", () => {
       "prescription.confirmed",
       "prescription.confirmed",
     ]);
+  });
+});
+
+describe("대화 카드 수정 editByChat", () => {
+  const THREAD = "thr_0123456789abcdef0123456789abcdef";
+
+  it("active 카드 끝에 chat_followup(monitoring_review·agent)을 더하고 기존 항목은 그대로 둔다", () => {
+    const state = initial();
+    const before = cardOf(state, NS10_CARD);
+
+    const result = editByChat(state, "NS10", THREAD);
+
+    expect(result).not.toBeNull();
+    const saved = expectOk(result!);
+    expect(saved.value.items.slice(0, -1)).toEqual(before.items);
+    expect(saved.value.items.at(-1)).toMatchObject({
+      item_id: "chat_followup",
+      type: "monitoring_review",
+      added_by: "agent",
+      evidence: [],
+    });
+    expect(cardOf(saved.state, NS10_CARD)).toEqual(saved.value);
+    expect(cardOf(state, NS10_CARD)).toEqual(before);
+  });
+
+  it("chat_followup이 이미 있으면 설명만 바꾸고 항목 수는 그대로다", () => {
+    const first = expectOk(editByChat(initial(), "NS10", THREAD)!);
+    const added = first.value.items.at(-1)!;
+
+    const second = expectOk(editByChat(first.state, "NS10", THREAD)!);
+
+    expect(second.value.items).toHaveLength(first.value.items.length);
+    const updated = second.value.items.at(-1)!;
+    expect(updated.detail).not.toBe(added.detail);
+    expect({ ...updated, detail: added.detail }).toEqual(added);
+  });
+
+  it("카드 last_modified_by는 chat, thread_id는 그 스레드, updated_at은 새 모의 시각이다", () => {
+    const state = initial();
+    const [, nextAt] = tick(state);
+
+    const saved = expectOk(editByChat(state, "NS10", THREAD)!);
+
+    expect(saved.value).toMatchObject({
+      last_modified_by: "chat",
+      thread_id: THREAD,
+      updated_at: nextAt,
+    });
+    expect(saved.value.updated_at > cardOf(state, NS10_CARD).updated_at).toBe(true);
+  });
+
+  it("recommendation.updated(modified_by chat, thread_id 포함) 하나를 낸다", () => {
+    const saved = expectOk(editByChat(initial(), "NS10", THREAD)!);
+
+    expect(saved.events).toEqual([
+      {
+        name: "recommendation.updated",
+        data: {
+          recommendation_id: NS10_CARD,
+          patient_id: "NS10",
+          modified_by: "chat",
+          thread_id: THREAD,
+          at: saved.value.updated_at,
+        },
+      },
+    ]);
+  });
+
+  it("active 카드가 없으면 null이다(카드 없음·failed 카드)", () => {
+    const failed = withCardStatus(initial(), NS10_CARD, "failed");
+
+    expect(editByChat(initial(), "NS03", THREAD)).toBeNull();
+    expect(editByChat(failed, "NS10", THREAD)).toBeNull();
   });
 });
