@@ -22,10 +22,18 @@ function AlertFields({ alert }: { alert: Alert }) {
       </Field>
       <Field label="부족 영양소">{nutrients || DOCTOR_MESSAGES.none}</Field>
       <Field label="영양소별 평균">
-        <ul className={styles.plainList}>
+        <ul className={styles.nutrientCells}>
           {alert.evidence.map((e) => (
-            <li key={e.nutrient}>
-              {`${NUTRIENT_LABELS[e.nutrient]} 평균 ${formatPct(e.avg_pct)} · 최장 연속 부족 ${e.low_days_streak}일`}
+            <li
+              key={e.nutrient}
+              className={styles.nutrientCell}
+              data-short={alert.nutrients.includes(e.nutrient)}
+            >
+              <span className={styles.nutrientName}>{NUTRIENT_LABELS[e.nutrient]}</span>
+              <span className={styles.nutrientPct}>{` 평균 ${formatPct(e.avg_pct)}`}</span>
+              <span className={styles.nutrientStreak}>
+                {` · 최장 연속 부족 ${e.low_days_streak}일`}
+              </span>
             </li>
           ))}
         </ul>

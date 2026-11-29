@@ -30,14 +30,18 @@
   color: var(--color-text-muted);
 }
 
+/* 기준 사진 등록 상태: 연한 주색 띠(contrast.test.ts "주색 진하게 / 주색 옅게" 조합) */
 .status {
   margin: 0;
-  color: var(--color-text-muted);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
 }
 
 .statusValue {
-  color: var(--color-text);
-  font-weight: 600;
+  color: var(--color-primary-strong);
+  font-weight: 700;
 }
 
 .guide {

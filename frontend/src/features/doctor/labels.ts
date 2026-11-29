@@ -27,7 +27,7 @@ export const NO_ALERT_LABEL = "판정 없음";
 /** 경고 배지 색. 판정 없음은 회색이다 */
 const ALERT_LEVEL_TONES: Readonly<Record<AlertLevel, BadgeTone>> = {
   none: "primary",
-  caution: "accent",
+  caution: "caution",
   warning: "danger",
 };
 
@@ -65,6 +65,20 @@ export const PRESCRIPTION_TYPE_LABELS: Readonly<Record<PrescriptionType, string>
   dietitian_referral: "영양사 의뢰",
   monitoring_review: "모니터링·재평가",
   other: "기타",
+};
+
+/**
+ * 처방 항목 유형별 칩 바탕 토큰 이름(앞 `--` 없이, 스펙 §3.1 표, 제안). 칩 글자는 7종 모두 `--color-text`다.
+ * 값은 `tokens.css`의 `--color-type-*` 역할 토큰이며 `contrast.test.ts`가 글자 대비를 검사한다.
+ */
+export const PRESCRIPTION_TYPE_TINTS: Readonly<Record<PrescriptionType, `color-type-${string}`>> = {
+  food_fortification: "color-type-food-fortification",
+  ons: "color-type-ons",
+  texture_modification: "color-type-texture-modification",
+  snack_addition: "color-type-snack-addition",
+  dietitian_referral: "color-type-dietitian-referral",
+  monitoring_review: "color-type-monitoring-review",
+  other: "color-type-other",
 };
 
 /** 항목을 더한 주체·카드를 고친 주체 배지 3종(참조 문서 '추천 카드 조작'). `chat`은 카드 수정 주체에만 온다 */

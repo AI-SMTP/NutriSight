@@ -123,10 +123,29 @@ describe("화면 ③ 추천 카드 표시", () => {
 
     const rows = itemRows();
     expect(rows).toHaveLength(7);
-    TYPE_NAMES.forEach(([, name], i) => {
-      expect(within(rows[i]!).getByText(name)).toBeInTheDocument();
+    TYPE_NAMES.forEach(([type, name], i) => {
+      const chip = within(rows[i]!).getByText(name);
+      expect(chip).toHaveAttribute("data-type", type);
+      expect(chip.style.background).toBe(`var(--color-type-${type.replaceAll("_", "-")})`);
       expect(within(rows[i]!).getByText(i % 2 === 0 ? "AI 제안" : "의사")).toBeInTheDocument();
     });
+  });
+
+  it("주의 문구가 있으면 '확인할 점' 제목을 목록과 함께 보인다", async () => {
+    await renderWithCards([card({ cautions: ["체중 기록이 오래됐습니다."] })]);
+
+    expect(within(cardPanel()).getByText("확인할 점")).toBeInTheDocument();
+    expect(within(cardPanel()).getByRole("list", { name: "주의 문구" })).toHaveTextContent(
+      "체중 기록이 오래됐습니다.",
+    );
+  });
+
+  it("주의 문구가 없으면 '확인할 점' 제목을 보이지 않는다", async () => {
+    await renderWithCards([card({ cautions: [] })]);
+
+    expect(within(cardPanel()).getByRole("list", { name: "추천 항목" })).toBeInTheDocument();
+    expect(within(cardPanel()).queryByText("확인할 점")).toBeNull();
+    expect(within(cardPanel()).queryByRole("list", { name: "주의 문구" })).toBeNull();
   });
 
   it("마지막 수정 주체 3종(agent·doctor·chat)을 'AI 제안'·'의사'·'대화'로 보인다", async () => {
@@ -145,6 +164,46 @@ describe("화면 ③ 추천 카드 표시", () => {
         ),
       );
     }
+  });
+});
+
+describe("화면 ③ 추천 카드 머리 줄·버튼 줄·선택 개수", () => {
+  const twoItems = () =>
+    card({
+      items: [item({ item_id: "a", title: "가 항목" }), item({ item_id: "b", title: "나 항목" })],
+    });
+
+  it("항목 2개 카드에서 '2개 선택'을 보이고, 체크 하나를 풀면 '1개 선택'이 된다. '확정' 버튼 이름은 그대로다", async () => {
+    const user = userEvent.setup();
+    await renderWithCards([twoItems()]);
+
+    expect(within(cardPanel()).getByText("2개 선택")).toBeInTheDocument();
+    expect(cardButton("확정")).toBeEnabled();
+
+    await user.click(within(cardPanel()).getByRole("checkbox", { name: "확정 선택 가 항목" }));
+
+    expect(within(cardPanel()).getByText("1개 선택")).toBeInTheDocument();
+    expect(within(cardPanel()).queryByText("2개 선택")).toBeNull();
+    expect(cardButton("확정")).toBeEnabled();
+  });
+
+  it("버튼 줄 첫 버튼이 '확정'(primary)이고 '수정'·'다시 만들기'는 secondary다", async () => {
+    await renderWithCards([twoItems()]);
+
+    const buttons = within(shownCard()!).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["확정", "수정", "다시 만들기"]);
+    expect(buttons[0]).toHaveAttribute("data-variant", "primary");
+    expect(buttons[1]).toHaveAttribute("data-variant", "secondary");
+    expect(buttons[2]).toHaveAttribute("data-variant", "secondary");
+  });
+
+  it("마지막 수정 문단은 카드 맨 위 머리 줄에 있어 항목 목록보다 앞이다", async () => {
+    await renderWithCards([twoItems()]);
+
+    const stamp = within(cardPanel()).getByText(/마지막 수정/);
+    const list = within(cardPanel()).getByRole("list", { name: "추천 항목" });
+    expect(shownCard()!.firstElementChild).toContainElement(stamp);
+    expect(stamp.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

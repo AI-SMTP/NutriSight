@@ -2,6 +2,8 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
+  /* outline tone과 높이를 맞추려고 모든 tone에 투명 테두리를 둔다 */
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -28,4 +30,15 @@
 .accent {
   background: var(--color-accent-soft);
   color: var(--color-accent);
+}
+
+.caution {
+  background: var(--color-alert-caution-bg);
+  color: var(--color-alert-caution);
+}
+
+.outline {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  border-color: var(--color-line-strong);
 }

@@ -21,7 +21,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
-  background: var(--color-surface);
+  background: var(--color-bg);
 }
 
 /* 화면 ③④(AppLayout의 data-layout="desk")는 PC 너비로 넓힌다. ①②의 480px는 그대로 둔다. */

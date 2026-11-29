@@ -128,17 +128,20 @@ backend/
 
 ### 디자인 토큰
 
-`src/styles/tokens.css`의 CSS 변수다. 값은 샘플 캔버스 "화면 초안"에서 옮겼고, 디자인 후보가 정해지면 이 파일만 바꾼다. 컴포넌트는 CSS Modules를 쓰며 색·모서리·글꼴은 변수만 참조한다.
+`src/styles/tokens.css`의 CSS 변수다. 값은 샘플 캔버스 "최종안 (Notion)"(팀 제안안)에서 옮겼고, 디자인이 바뀌면 이 파일만 바꾼다. 컴포넌트는 CSS Modules를 쓰며 색·모서리·글꼴은 변수만 참조한다. 기본 색은 아래 hex `--color-*` 14개이고, 그 밖의 원색은 `--palette-*`에 두며 역할 토큰은 `var()`로 그 값을 가리킨다(`contrast.test.ts`가 기본 색 개수를 센다).
 
 | 분류 | 변수 = 값 |
 | --- | --- |
-| 주색 | `--color-primary` `#0f766e`, `--color-primary-strong` `#115e59`, `--color-primary-soft` `#e6f4f1` |
-| 배경·표면 | `--color-bg` `#f6f7f9`, `--color-surface` `#ffffff` |
-| 선 | `--color-line` `#e3e6eb`, `--color-line-strong` `#cdd3db` |
-| 글자 | `--color-text` `#1b2430`, `--color-text-muted` `#4a5565`, `--color-text-subtle` `#5b6575` |
-| 위험 | `--color-danger` `#991b1b`, `--color-danger-soft` `#fdecec` |
-| 보조 | `--color-accent` `#3730a3`, `--color-accent-soft` `#eef2ff` |
-| 모서리 | `--radius-sm` 8px, `--radius-md` 10px, `--radius-lg` 12px, `--radius-xl` 14px |
+| 주색 | `--color-primary` `#0f766e`, `--color-primary-strong` `#115e59`, `--color-primary-soft` `#d9f3e1` |
+| 배경·표면 | `--color-bg` `#f6f5f4`, `--color-surface` `#ffffff` |
+| 선 | `--color-line` `#e5e3df`, `--color-line-strong` `#c8c4be` |
+| 글자 | `--color-text` `#37352f`, `--color-text-muted` `#5d5b54`, `--color-text-subtle` `#5d5b54`(muted와 같은 값, 제안) |
+| 위험 | `--color-danger` `#991b1b`, `--color-danger-soft` `#fde0ec` |
+| 보조 | `--color-accent` `#4534b3`, `--color-accent-soft` `#e6e0f5` |
+| 원색(`--palette-*`) | `--palette-green-800` `#166534`, `--palette-amber-800` `#92400e`, `--palette-orange-900` `#793400`, `--palette-yellow-100` `#fef7d6`, `--palette-peach-100` `#ffe8d4`, `--palette-sky-100` `#dcecfa`, `--palette-gray-100` `#f0eeec` |
+| 경고 수준 | `--color-alert-none` = green-800, `--color-alert-caution` = orange-900, `--color-alert-caution-bg` = yellow-100(주의 배지·"확인할 점" 카드 바탕), `--color-alert-warning` = `--color-danger` |
+| 처방 유형 칩 바탕 | `--color-type-food-fortification` = peach-100, `--color-type-snack-addition` = yellow-100, `--color-type-ons` = sky-100, `--color-type-dietitian-referral` = `--color-accent-soft`, `--color-type-monitoring-review` = `--color-primary-soft`, `--color-type-texture-modification` = `--color-danger-soft`, `--color-type-other` = gray-100. 유형→토큰 대응은 `features/doctor/labels.ts`의 `PRESCRIPTION_TYPE_TINTS`, 칩 글자는 7종 모두 `--color-text`(4.5:1) |
+| 모서리 | `--radius-sm` 8px, `--radius-md` 8px(sm과 같은 값), `--radius-lg` 12px, `--radius-xl` 14px |
 | 글꼴 | `--font-sans` = `"Noto Sans KR"`(Google Fonts) 뒤에 `system-ui` 계열 대체 |
 | 레이아웃 | `--touch-min` 44px(누를 수 있는 요소의 최소 크기), `--layout-max-width` 480px |
 
@@ -157,7 +160,8 @@ backend/
 
 - `canRecord(badge)`는 `not_recorded`와 `retake`일 때만 참이다. 식후 업로드와 전량 기록이 이 함수를 함께 쓴다.
 - `summarizeOrders(orders)`가 현황 머리글 "완료 x / y · 금식 n"을 만든다. `y`는 `order_status = ordered` 수, `x`는 그중 `recorded` 수, `n`은 `npo` 수다. `cancelled`는 분모에서 빼고 머리글에 적지 않는다(제안).
-- 배지 색(제안): 금식·취소 회색(`neutral`), 완료 `primary`, 재촬영 필요 `danger`, 나머지 `accent`. 미기록과 처리 중은 색으로 구분하지 않는다.
+- 배지 색(제안): 금식·취소 회색(`neutral`), 완료 `primary`, 재촬영 필요 `danger`, 미기록 `outline`, 처리 중 계열(처리 중·기준 사진 대기) `accent`.
+- `Badge` tone은 6종이다(제안): `neutral`(회색), `primary`(주색), `danger`(위험), `accent`(보라, 처리 중·"AI 제안"), `caution`(노랑 바탕·갈색 글자, 경고 수준 "주의"), `outline`(흰 바탕·외곽선, 아직 할 일인 "미기록"). 각 tone의 글자/바탕 조합은 `contrast.test.ts`가 `Badge.module.css`에서 읽어 4.5:1 이상인지 검사한다.
 - `failed`의 재시도 버튼은 화면 ②에 없다(화면 ④ 범위).
 
 ## 동작
@@ -308,8 +312,8 @@ API 함수는 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일
 화면 ①(`features/baseline/`)은 영양사가 날짜·끼니를 고르고 배식 계획과 등록 상태를 보며 기준 식전 사진을 올린다.
 
 1. 날짜(`<input type="date">`, 기본값은 시연일)와 끼니(아침·점심·저녁 분할 버튼)를 고른다.
-2. 배식 계획 6칸을 식판 배치대로 메뉴명과 배식량(`served_g`+`g`)으로 보인다. 윗줄은 칸 3~6, 아랫줄은 칸 1~2다. 미배식 칸(`menu_name = null`)은 "미배식"만 보인다.
-3. 끼니의 등록 상태 표시(`data-testid="baseline-status"`)는 기준 사진이 있으면 "등록됨 (HH:MM)"(기기 로컬 시각), 없으면 "아직 없음"이다. 업로드 성공 직후의 일시 안내 "기준 사진 등록됨"(`role="status"` 영역)과는 별개의 요소다.
+2. 배식 계획 6칸을 식판 배치대로 메뉴명과 배식량(`served_g`+`g`)으로 보인다. 윗줄은 칸 3~6, 아랫줄은 칸 1~2다. 미배식 칸(`menu_name = null`)은 "미배식"만 보인다. 6칸과 등록 상태는 제목 "배식 계획"(h2, `PLAN_TITLE`)이 이름인 흰 카드 영역(region)에 함께 둔다.
+3. 끼니의 등록 상태 표시(`data-testid="baseline-status"`)는 기준 사진이 있으면 "등록됨 (HH:MM)"(기기 로컬 시각), 없으면 "아직 없음"이다. 연한 주색 띠(`--color-primary-soft` 바탕, `--color-primary-strong` 글자)로 보인다. 업로드 성공 직후의 일시 안내 "기준 사진 등록됨"(`role="status"` 영역)과는 별개의 요소다.
 4. 사진 입력은 "촬영하기"(`accept="image/*" capture="environment"`)와 "앨범에서 선택"(`capture` 없음) 두 라벨이다. 고른 사진은 미리보기로 보인다. 촬영 안내 두 줄: "식판 바로 위에서 수직으로 찍어 주세요", "수저나 손이 칸을 가리지 않게 해 주세요".
 5. "기준 사진 업로드"는 `prepareUpload()` → `POST .../baseline`을 보낸다. 진행 중에는 날짜·끼니·사진 입력·제출을 막는다. 성공하면 그 끼니를 로컬 제출 완료로 잠그고(업로드 버튼만 막는다) 다시 읽는다.
 6. 기준 사진이 이미 있는 끼니에서 올리면 확인 시트를 먼저 띄운다. 제목 "기준 사진을 다시 올릴까요?", 본문 "다시 올리면 이 끼니의 식후 사진을 모두 새 기준으로 다시 분석합니다(분석 중인 사진은 끝난 뒤 다시 분석). 사진 없이 기록한 끼니는 그대로입니다", 버튼 "다시 올리기"·"취소"다. 본문은 모의 동작(기준 사진 교체와 재분석 예약)과 같은 내용이다. 확인할 때 제출 가능 여부를 다시 검사하고, 그 사이 조회 결과가 바뀌어 제출할 수 없으면 요청 없이 시트를 닫는다.
@@ -319,8 +323,8 @@ API 함수는 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일
 화면 ②(`features/postMeal/`)는 요양보호사가 시연일의 세 끼("오늘 아침/점심/저녁") 중 하나와 환자를 고르고 식후 사진을 올리거나 사진 없이 기록하며, 그 끼니의 업로드 현황을 본다.
 
 1. 날짜 입력은 없다. 끼니를 바꾸면 고른 환자도 지운다.
-2. 기준 사진 안내는 `baseline_photo` 유무로 바뀐다(`role="status"`, `data-testid="baseline-guide"`): "기준 사진 등록됨" / "기준 사진이 아직 없어요. 지금 올려도 기준 사진이 등록되면 자동으로 분석해요."
-3. 환자 목록과 업로드 현황은 한 목록이다(제목 "업로드 현황"). 항목은 `room · display_name`과 배지이고, 금식·취소는 회색 배지로 비활성이라 고를 수 없다. 머리글은 `summarizeOrders` 문자열(`data-testid="order-summary"`)이다. 고른 환자가 이후 조회에서 없어지거나 금식·취소로 바뀌면 선택이 없는 것으로 본다.
+2. 기준 사진 안내는 `baseline_photo` 유무로 바뀐다(`role="status"`, `data-testid="baseline-guide"`): "기준 사진 등록됨" / "기준 사진이 아직 없어요. 지금 올려도 기준 사진이 등록되면 자동으로 분석해요." 화면 ①의 등록 상태와 같은 연한 주색 띠로 보인다.
+3. 환자 목록과 업로드 현황은 한 목록이다(제목 "업로드 현황"). 항목은 `room · display_name`과 배지이고, 금식·취소는 회색 배지로 비활성이라 고를 수 없다. 머리글은 `summarizeOrders` 문자열(`data-testid="order-summary"`)이다. 고른 행은 `aria-pressed="true"`이고 주색 테두리와 체크 표시(CSS `::after`, 접근성 이름에서 빠짐)를 보인다. 고른 환자의 `display_name`은 업로드 영역 제목 "사진 올리기" 옆에 보인다(`UploadPanelFrame`의 `titleAside`, 제목 이름은 그대로). 고른 환자가 이후 조회에서 없어지거나 금식·취소로 바뀌면 선택이 없는 것으로 본다.
 4. 환자를 고르기 전에는 "환자를 고르세요"를 보인다. 고른 환자를 기록할 수 없으면 "이미 기록 중이거나 기록된 끼니입니다"를 보이고 사진 입력·업로드·전량 기록 버튼을 막는다.
 5. 사진 입력은 화면 ①과 같은 두 라벨이다. 업로드 버튼은 "<display_name> 식후 사진 업로드"(환자를 고르기 전에는 "식후 사진 업로드")이고 `prepareUpload()` → `POST /api/photos`를 보낸다. 성공하면 "<display_name> 식후 사진을 올렸습니다"를 보이고, 202를 받자마자 그 끼니를 다시 읽는다. 기준 사진이 없는 끼니면 배지가 "처리 중 · 기준 사진 대기", 있으면 "처리 중"이 된다. 이후 변화는 SSE 이벤트를 받을 때마다 다시 읽어 반영한다.
 6. "사진 없이 기록" 영역에 "전량 거부"·"전량 미섭취" 버튼이 있다. 버튼은 확인 시트(제목 "사진 없이 기록할까요?", 본문 "NS03 점심을 전량 거부로 기록합니다", 버튼 "기록하기"·"취소")를 열고, 시트를 열 때 대상(발주·사유)을 고정한다. 확인하면 시트를 바로 닫고, 그 사이 조회 결과가 바뀌어 기록할 수 없으면 요청하지 않는다. 기록할 수 있으면 `POST /api/meal-orders/{id}/staff-zero`를 보낸다. 200을 받으면 "<환자> <끼니>을 전량 거부로 기록했습니다"(전량 미섭취도 같은 형식)를 보이고 곧바로 다시 읽어 배지가 "완료 · 전량 거부"(또는 "완료 · 전량 미섭취")가 된다. 전량 기록은 사진 이벤트를 만들지 않으므로 SSE를 기다리지 않는다.

@@ -65,6 +65,16 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS03")).not.toHaveAttribute("aria-current");
   });
 
+  it("'주의' 경고 배지는 caution tone이고 추천 카드의 'AI 제안' 배지(accent)와 tone이 다르다", async () => {
+    renderRoute("/doctor/NS10");
+    await waitForDoctorReady();
+
+    const caution = within(patientLink("NS03")).getByText("주의");
+    const aiBadge = within(region("추천 카드")).getAllByText("AI 제안")[0]!;
+    expect(caution).toHaveAttribute("data-tone", "caution");
+    expect(aiBadge).toHaveAttribute("data-tone", "accent");
+  });
+
   it("행을 누르면 그 환자의 대시보드로 바뀐다", async () => {
     const user = userEvent.setup();
     renderRoute("/doctor");
@@ -76,6 +86,10 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS03")).toHaveAttribute("aria-current", "page");
     expect(within(region("요약")).getByRole("heading", { name: /NS03/ })).toBeInTheDocument();
     expect(alertValue("수준")).toBe("주의");
+    expect(within(region("섭취 부족 위험")).getByText("주의")).toHaveAttribute(
+      "data-tone",
+      "caution",
+    );
   });
 
   it("본문은 '환자 정보' 영역이고 환자 패널은 그 안에, 환자 목록·대화 영역은 그 밖에 있다", async () => {
@@ -185,6 +199,61 @@ describe("화면 ③ 요약·경고·처방 이력 패널", () => {
     ).toEqual(["열량 평균 44% · 최장 연속 부족 7일", "단백질 평균 41% · 최장 연속 부족 7일"]);
     expect(alertValue("근거 기간")).toBe("2026-11-20 ~ 2026-11-26");
     expect(alertValue("미기록 끼니")).toBe("0끼");
+  });
+
+  it("요약 영역 환자 이름 옆에 경고 수준 배지가 보이고 tone이 경고 수준과 같다", async () => {
+    const user = userEvent.setup();
+    renderRoute("/doctor/NS03");
+    await waitForDoctorReady();
+
+    const heading = within(region("요약")).getByRole("heading", { name: "NS03 · 302호" });
+    const caution = within(region("요약")).getByText("주의");
+    expect(caution).toHaveAttribute("data-tone", "caution");
+    expect(caution.parentElement).toBe(heading.parentElement);
+
+    await user.click(patientLink("NS01"));
+    await waitForDoctorReady();
+    const noAlert = within(region("요약")).getByText("판정 없음");
+    expect(noAlert).toHaveAttribute("data-tone", "neutral");
+    expect(within(region("요약")).getByRole("heading", { name: "NS01 · 301호" })).toBeVisible();
+  });
+
+  it("요약 영역 배지는 경고 판정을 불러오는 동안에는 보이지 않는다", async () => {
+    const held = deferred<void>();
+    server.use(
+      http.get("/api/patients/NS03/alert", async () => {
+        await held.promise;
+        return HttpResponse.json(alertOf("NS03"));
+      }),
+    );
+    renderRoute("/doctor/NS03");
+    await waitFor(() =>
+      expect(within(region("요약")).getByRole("heading", { name: "NS03 · 302호" })).toBeVisible(),
+    );
+
+    expect(within(region("요약")).queryByText("주의")).not.toBeInTheDocument();
+    held.resolve();
+    await waitFor(() => expect(within(region("요약")).getByText("주의")).toBeInTheDocument());
+  });
+
+  it("경고 패널의 영양소별 평균 칸은 부족 영양소만 data-short=true다", async () => {
+    const user = userEvent.setup();
+    renderRoute("/doctor/NS10");
+    await waitForDoctorReady();
+
+    const shortOf = () =>
+      within(region("섭취 부족 위험"))
+        .getAllByRole("listitem")
+        .map((item) => item.getAttribute("data-short"));
+    expect(shortOf()).toEqual(["true", "true"]);
+
+    await user.click(patientLink("NS03"));
+    await waitForDoctorReady();
+    expect(shortOf()).toEqual(["true", "false"]);
+
+    await user.click(patientLink("NS02"));
+    await waitForDoctorReady();
+    expect(shortOf()).toEqual(["false", "false"]);
   });
 
   it("판정이 없으면(null) 경고 패널은 '판정 없음'이다", async () => {

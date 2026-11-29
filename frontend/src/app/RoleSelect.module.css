@@ -20,7 +20,7 @@
   min-height: var(--touch-min);
   min-width: var(--touch-min);
   padding: 14px 16px;
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);

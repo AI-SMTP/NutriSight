@@ -92,7 +92,11 @@ function UploadPanel({ screen }: { screen: PostMealScreen }) {
   // 전량 기록 시트가 요청 없이 닫혀 버튼이 막혀 있으면 포커스를 이 제목으로 옮긴다(바로 아래가 막힌 이유 안내)
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <UploadPanelFrame busy={screen.busy} titleRef={titleRef}>
+    <UploadPanelFrame
+      busy={screen.busy}
+      titleRef={titleRef}
+      titleAside={screen.selectedOrder?.display_name}
+    >
       <SelectionHint screen={screen} blockedId={blockedId} />
       <PhotoPicker
         value={screen.file}

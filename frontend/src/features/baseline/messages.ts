@@ -7,6 +7,9 @@
  */
 import { uploadErrorMessages } from "../shared/messages";
 
+/** 6칸·등록 상태 카드의 제목(최종안 시각 정리로 더한 섹션 제목, 제안) */
+export const PLAN_TITLE = "배식 계획";
+
 /** 업로드 성공 직후의 일시 안내(등록 상태 표시와 별개) */
 export const BASELINE_REGISTERED = "기준 사진 등록됨";
 

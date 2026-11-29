@@ -5,6 +5,7 @@
 // 환자마다 다시 마운트해 그린다. `card_updated`와 복구 종료 때 추천 카드를 다시 읽는다(대화 스펙 G1·G4·D8).
 import { useParams } from "react-router";
 
+import type { AlertLevel } from "../../api/patients";
 import { ChatPanel } from "../chat/ChatPanel";
 import mealStyles from "../shared/MealScreen.module.css";
 import { RESOURCE_MESSAGES } from "../shared/ResourcePanel";
@@ -72,11 +73,16 @@ function DoctorBody({ patientId, screen }: DoctorViewProps) {
   }
 }
 
+/** 요약 카드 이름 옆 배지의 경고 수준: 판정 자원이 `ready`일 때만 값(`null`은 판정 없음), 아니면 배지 없음 */
+function summaryAlertLevel(alert: DoctorScreen["alert"]): AlertLevel | null | undefined {
+  return alert.view === "ready" ? (alert.data?.level ?? null) : undefined;
+}
+
 /** 보는 환자의 패널들 */
 function PatientPanels({ patientId, screen }: { patientId: string; screen: DoctorScreen }) {
   return (
     <>
-      <SummaryCard resource={screen.detail} />
+      <SummaryCard resource={screen.detail} alertLevel={summaryAlertLevel(screen.alert)} />
       <IntakeTrend resource={screen.trend} />
       <AlertPanel resource={screen.alert} />
       <RecommendationPanel

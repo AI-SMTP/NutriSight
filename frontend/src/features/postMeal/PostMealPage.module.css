@@ -1,10 +1,10 @@
+/* 기준 사진 안내: 연한 주색 띠(contrast.test.ts "주색 진하게 / 주색 옅게" 조합) */
 .guide {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
   font-weight: 600;
 }
 
@@ -44,7 +44,18 @@
   box-shadow: 0 0 0 2px var(--color-primary);
 }
 
+/* 고른 행 체크 표시. 장식이라 대체 글자를 비워 접근성 이름에서 뺀다(상태는 aria-pressed가 전한다) */
+.list .patientButton[aria-pressed="true"]::after {
+  content: "✓" / "";
+  flex: none;
+  margin-left: 8px;
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+/* 이름이 남는 폭을 차지해 배지·체크 표시를 오른쪽 끝에 모은다 */
 .patientName {
+  margin-right: auto;
   overflow-wrap: anywhere;
 }
 

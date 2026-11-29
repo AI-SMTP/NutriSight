@@ -42,6 +42,8 @@ export interface ConfirmControls {
   onToggle: (itemId: string) => void;
   /** 항목이 100개를 넘어 상한 안내를 보일지 */
   overLimit: boolean;
+  /** 정리된 선택 개수("n개 선택" 표시) */
+  selectedCount: number;
   /** 정리된 선택이 1~100개인지 */
   canOpen: boolean;
   /** 확인 시트를 연다(이 카드에서 확정 묶음을 만든다) */
@@ -108,6 +110,7 @@ function controlsOf(
     isSelected: (itemId) => chosen.has(itemId),
     onToggle: (itemId) => setSelection((prev) => toggle(effectiveSelection(prev, card), itemId)),
     overLimit: isOverLimit(card),
+    selectedCount: current.itemIds.length,
     canOpen: canConfirm(current),
     onOpen: () => openSheet(bundleFrom(current, card)),
   };

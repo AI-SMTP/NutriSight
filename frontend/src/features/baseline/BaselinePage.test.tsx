@@ -94,6 +94,17 @@ describe("화면 ① 배식 계획과 등록 상태", () => {
     expect(cellTexts("아랫줄")).toEqual(["쌀밥210g", "맑은두부국250g"]);
   });
 
+  it("6칸과 등록 상태를 '배식 계획' 제목 묶음 안에 둔다", async () => {
+    renderRoute("/baseline");
+    await waitForPlan();
+
+    const plan = screen.getByRole("region", { name: "배식 계획" });
+    expect(within(plan).getByRole("heading", { level: 2, name: "배식 계획" })).toBeInTheDocument();
+    expect(within(plan).getByRole("list", { name: "윗줄" })).toBeInTheDocument();
+    expect(within(plan).getByRole("list", { name: "아랫줄" })).toBeInTheDocument();
+    expect(within(plan).getByTestId("baseline-status")).toBeInTheDocument();
+  });
+
   it("촬영 안내 두 줄과 사진 입력 두 개를 둔다(촬영 입력만 후면 카메라 힌트)", async () => {
     renderRoute("/baseline");
     await waitForPlan();

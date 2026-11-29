@@ -131,6 +131,37 @@ test.describe("PC 배치", () => {
   });
 });
 
+test.describe("PC 최소 너비 배치", () => {
+  test.use({ viewport: { width: 1024, height: 800 } });
+
+  test("1024px 너비에서 긴 이름 스레드가 있어도 '새 대화' 버튼은 대화 영역 안에 있다", async ({
+    page,
+  }) => {
+    const chat = await openChat(page, "NS10");
+    const { log } = chatControls(chat);
+    await ask(chat, "오늘 점심 섭취량이 어땠는지 알려 주세요 그리고 지난주와 비교하면 어떤가요");
+    await expect(log.getByText(SUMMARY_ANSWER)).toBeVisible();
+    await expect(chat.getByRole("combobox", { name: "대화 목록" }).getByRole("option")).toHaveCount(
+      1,
+    );
+
+    const newThread = chat.getByRole("button", { name: "새 대화", exact: true });
+    await expect
+      .poll(async () => {
+        const [buttonBox, chatBox] = await Promise.all([
+          newThread.boundingBox(),
+          chat.boundingBox(),
+        ]);
+        if (buttonBox === null || chatBox === null) return "상자를 잴 수 없습니다";
+        return {
+          left: buttonBox.x >= chatBox.x,
+          right: buttonBox.x + buttonBox.width <= chatBox.x + chatBox.width + 0.5,
+        };
+      })
+      .toEqual({ left: true, right: true });
+  });
+});
+
 test.describe("좁은 화면 배치", () => {
   test.use({ viewport: { width: 900, height: 900 } });
 

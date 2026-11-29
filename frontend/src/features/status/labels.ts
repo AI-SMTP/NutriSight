@@ -5,8 +5,11 @@
  * - 오류(`error`)는 `<단계>: <사유>` 형태다(예: `intake: VLM timeout`). 첫 `:` 앞이 단계 이름 4종 중 하나면
  *   그 한국어 이름을 보이고, 아니면 "알 수 없는 단계"다. 원문은 서버 예외 문자열이 섞일 수 있어 화면이
  *   접힌 "상세"에만 둔다.
+ * - 상태 배지 tone: 최종안 `FinalStatus` 아트보드 기준(팀 제안안). `uploaded`는 아트보드에 없어 대기 계열과
+ *   같은 `neutral`로 둔다.
  */
 import type { PhotoOutcome, PhotoStage, PhotoStatus } from "../../api/provisional";
+import type { BadgeTone } from "../../components/Badge";
 
 /** 사진 상태 문구 */
 export const STATUS_LABELS: Readonly<Record<PhotoStatus, string>> = {
@@ -17,6 +20,17 @@ export const STATUS_LABELS: Readonly<Record<PhotoStatus, string>> = {
   done: "완료",
   not_determinable: "판단 불가",
   failed: "실패",
+};
+
+/** 사진 상태 배지 tone. 대기 계열 회색, 분석 중 보라, 완료 주색, 판단 불가 주의, 실패 위험 */
+export const STATUS_TONES: Readonly<Record<PhotoStatus, BadgeTone>> = {
+  uploaded: "neutral",
+  waiting_baseline: "neutral",
+  queued: "neutral",
+  analyzing: "accent",
+  done: "primary",
+  not_determinable: "caution",
+  failed: "danger",
 };
 
 /** 처리 단계 문구 */

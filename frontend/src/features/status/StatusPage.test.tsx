@@ -133,6 +133,19 @@ describe("화면 ④ 선택과 사진 목록", () => {
     expect(within(photoRow("NS09")).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("상태 칸 문구를 상태별 tone 배지로 보인다", async () => {
+    renderRoute("/status");
+    await waitForPhotoTable();
+
+    const toneOf = (patientId: string) =>
+      within(photoRow(patientId)).getByTestId("status-label").querySelector("[data-tone]");
+    expect(toneOf("NS02")).toHaveAttribute("data-tone", "primary");
+    expect(toneOf("NS04")).toHaveAttribute("data-tone", "accent");
+    expect(toneOf("NS05")).toHaveAttribute("data-tone", "caution");
+    expect(toneOf("NS09")).toHaveAttribute("data-tone", "neutral");
+    expect(toneOf("NS02")).toHaveTextContent("완료");
+  });
+
   it("상태 7종을 시스템 구조 4절의 문구로 보인다", async () => {
     const statuses = [
       "uploaded",

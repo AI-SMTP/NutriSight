@@ -9,6 +9,7 @@
  */
 import { retryPhoto, type PhotoStatusView } from "../../api/photos";
 import { toApiError, type ApiErrorKind, type PhotoStage } from "../../api/provisional";
+import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { formatClock } from "../../lib/format";
 import { useSubmission } from "../shared/useSubmission";
@@ -17,6 +18,7 @@ import {
   STAGE_LABELS,
   STAGE_ORDER,
   STATUS_LABELS,
+  STATUS_TONES,
   UNKNOWN_STAGE_LABEL,
   parsePhotoError,
 } from "./labels";
@@ -70,7 +72,9 @@ function PhotoRow({ row, onRetried, onRetryFailed }: RowProps) {
       </td>
       <td className={styles.cell} data-column="status">
         <div className={styles.statusLine}>
-          <span data-testid="status-label">{STATUS_LABELS[row.status]}</span>
+          <span data-testid="status-label">
+            <Badge tone={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</Badge>
+          </span>
           {row.status === "failed" && (
             <RetryControl row={row} onRetried={onRetried} onRetryFailed={onRetryFailed} />
           )}
@@ -93,7 +97,11 @@ function PhotoRow({ row, onRetried, onRetryFailed }: RowProps) {
   );
 }
 
-/** 단계 진행 표시. 지금 단계에 `aria-current="step"`, 지난 단계는 `data-state="done"` */
+/**
+ * 단계 점 진행 표시. 지금 단계에 `aria-current="step"`, 지난 단계는 `data-state="done"`.
+ * 점 색(지난 단계 주색, 지금 단계 보라, 남은 단계 회색)은 장식이고, 상태는 글자 굵기와
+ * `aria-current`로도 전달한다.
+ */
 function StageProgress({ current }: { current: PhotoStage }) {
   const currentIndex = STAGE_ORDER.indexOf(current);
   return (

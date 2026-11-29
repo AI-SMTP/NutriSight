@@ -4,7 +4,7 @@
  * 상태와 업로드 규칙은 `useBaselineScreen`에 있고, 이 파일은 그리기만 한다.
  * 조회 상태별 본문·안내 조각은 화면 ②와 함께 `features/shared`에서 가져온다.
  */
-import { useRef, type RefObject } from "react";
+import { useId, useRef, type RefObject } from "react";
 
 import { Button } from "../../components/Button";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
@@ -21,27 +21,33 @@ import {
 } from "../shared/MealScreenParts";
 import { mealOptions } from "../shared/meals";
 import styles from "./BaselinePage.module.css";
-import { RESUBMIT_SHEET, SHOOTING_GUIDE, uploadErrorMessage } from "./messages";
+import { PLAN_TITLE, RESUBMIT_SHEET, SHOOTING_GUIDE, uploadErrorMessage } from "./messages";
 import { TrayLayout } from "./TrayLayout";
 import { useBaselineScreen, type BaselineScreen } from "./useBaselineScreen";
 
 const MEAL_OPTIONS = mealOptions();
 
-/** 끼니 데이터가 있을 때: 새로 고침 오류 안내, 6칸, 등록 상태 */
+/** 끼니 데이터가 있을 때: 새로 고침 오류 안내, "배식 계획" 카드(6칸, 등록 상태 띠) */
 function PlanView({ screen }: { screen: BaselineScreen }) {
+  const titleId = useId();
   const { data } = screen.query;
   if (data === null) return null;
   const baseline = data.baseline_photo;
   return (
     <>
       <RefreshErrorMessage query={screen.query} />
-      <TrayLayout slots={data.slots} />
-      <p className={styles.status}>
-        기준 사진{" "}
-        <span className={styles.statusValue} data-testid="baseline-status">
-          {baseline ? `등록됨 (${formatClock(baseline.uploaded_at)})` : "아직 없음"}
-        </span>
-      </p>
+      <section className={shared.panel} aria-labelledby={titleId}>
+        <h2 id={titleId} className={shared.panelTitle}>
+          {PLAN_TITLE}
+        </h2>
+        <TrayLayout slots={data.slots} />
+        <p className={styles.status}>
+          기준 사진{" "}
+          <span className={styles.statusValue} data-testid="baseline-status">
+            {baseline ? `등록됨 (${formatClock(baseline.uploaded_at)})` : "아직 없음"}
+          </span>
+        </p>
+      </section>
     </>
   );
 }

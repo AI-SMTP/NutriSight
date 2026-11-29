@@ -1,10 +1,12 @@
 // 화면 ④ 문구 표와 오류 해석(`docs/specs/frontend-doctor-status.md` '처리 상태 화면', 시스템 구조 4절 "화면 ④ 표시").
 import type { PhotoOutcome, PhotoStage, PhotoStatus } from "../../api/provisional";
+import type { BadgeTone } from "../../components/Badge";
 import {
   OUTCOME_LABELS,
   STAGE_LABELS,
   STAGE_ORDER,
   STATUS_LABELS,
+  STATUS_TONES,
   UNKNOWN_STAGE_LABEL,
   parsePhotoError,
 } from "./labels";
@@ -24,6 +26,28 @@ describe("화면 ④ 상태 문구", () => {
 
   it("상태 7종 모두에 문구가 있다", () => {
     expect(Object.keys(STATUS_LABELS)).toHaveLength(7);
+  });
+});
+
+// 최종안 FinalStatus 아트보드 기준 상태 배지 tone(팀 제안안). `uploaded`는 아트보드에 없어 대기 계열과 같게 둔다.
+describe("화면 ④ 상태 배지 tone", () => {
+  it.each([
+    ["uploaded", "neutral"],
+    ["waiting_baseline", "neutral"],
+    ["queued", "neutral"],
+    ["analyzing", "accent"],
+    ["done", "primary"],
+    ["not_determinable", "caution"],
+    ["failed", "danger"],
+  ] as const satisfies readonly (readonly [PhotoStatus, BadgeTone])[])(
+    "%s → %s",
+    (status, tone) => {
+      expect(STATUS_TONES[status]).toBe(tone);
+    },
+  );
+
+  it("상태 7종 모두에 tone이 있다", () => {
+    expect(Object.keys(STATUS_TONES)).toHaveLength(7);
   });
 });
 
