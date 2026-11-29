@@ -78,6 +78,11 @@ function requireThread(state: MockState, threadId: string): Thread {
   return thread;
 }
 
+/** 상태에 반드시 있는 스레드의 환자 ID. 없으면 던진다(검증을 거친 뒤에만 부른다) */
+export function threadPatientId(state: MockState, threadId: string): string {
+  return requireThread(state, threadId).patient_id;
+}
+
 /** `POST /api/patients/{id}/threads`: 제목 없는 새 스레드. 없는 환자 404 */
 export function createMockThread(state: MockState, patientId: string): ChatWrite<Thread> {
   if (!hasPatient(state, patientId)) return NOT_FOUND;

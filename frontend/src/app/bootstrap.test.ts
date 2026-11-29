@@ -121,12 +121,10 @@ describe("bootstrap", () => {
     expect(workerStart).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "역할 선택" })).toBeInTheDocument();
-    expect(window.__nutrisightMock).toEqual({
-      reset: expect.any(Function),
-      finishAll: expect.any(Function),
-      failNext: expect.any(Function),
-      editCardExternally: expect.any(Function),
-    });
+    // 전역의 내용은 devGlobal.test.ts가 확인한다. 여기서는 시작 성공 때 만들어지는지만 본다.
+    expect(window.__nutrisightMock).toEqual(
+      expect.objectContaining({ reset: expect.any(Function) }),
+    );
   });
 
   it("모의 API를 쓰지 않으면(loadMockApi null) 불러오지 않고 배너 없이 렌더한다", async () => {

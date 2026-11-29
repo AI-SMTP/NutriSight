@@ -7,11 +7,17 @@
  * - `failNext(patientId)`: 그 환자의 다음 섭취 추정을 한 번 실패시킨다(`reset()`이 비운다). 모르는 환자 ID면 던진다.
  * - `editCardExternally(patientId)`: 그 환자의 `active` 카드를 외부에서 고친 것처럼 바꾸고
  *   `recommendation.updated`를 발행한다(stale 시연). 카드가 없으면 아무것도 하지 않는다 (제안).
+ * - `chat.failNextTurn(code)`·`chat.dropNextStream()`: 다음 대화 턴의 실패·스트림 끊기 표시를 남긴다
+ *   (대화 스펙 3.8 '개발용 전역'). 질문 핸들러(`chatHandlers.ts`)가 턴을 시작할 때 소비하고 `reset()`이 지운다.
+ *   `failNextTurn`은 백엔드에 없는 코드면 던진다.
+ * - `chatTokenDelayFor`: `VITE_MOCK_CHAT_TOKEN_MS` 값을 대화 모의 토큰 간격(ms)으로 바꾼다(`chatConfig.ts`).
  */
+import { isChatErrorCode } from "./chatConfig";
 import { editCardExternally } from "./clinicalOutcome";
 import { currentMockRuntime, type MockRuntimeOptions } from "./runtime";
 import { assertKnownIds } from "./fixtureUtils";
 import { mockState } from "./state";
+import type { MockChat } from "./types";
 import { saveAndPublish } from "./writeResult";
 
 export interface NutrisightMockControls {
@@ -19,6 +25,10 @@ export interface NutrisightMockControls {
   finishAll(): void;
   failNext(patientId: string): void;
   editCardExternally(patientId: string): void;
+  chat: {
+    failNextTurn(code: string): void;
+    dropNextStream(): void;
+  };
 }
 
 declare global {
@@ -45,10 +55,23 @@ export function createMockControls(): NutrisightMockControls {
       const result = editCardExternally(mockState.get(), patientId);
       if (result?.ok) saveAndPublish(result.state, result.events);
     },
+    chat: {
+      failNextTurn: (code) => {
+        if (!isChatErrorCode(code)) throw new Error(`백엔드에 없는 대화 오류 코드: ${code}`);
+        updateChat({ failNextTurn: code });
+      },
+      dropNextStream: () => updateChat({ dropNextStream: true }),
+    },
   };
+}
+
+function updateChat(patch: Partial<MockChat>): void {
+  mockState.update((s) => ({ ...s, chat: { ...s.chat, ...patch } }));
 }
 
 /** `VITE_MOCK_STEPS` 값으로 런타임 옵션을 정한다. `manual`이면 첫 analyzing에서 멈춘다 */
 export function runtimeOptionsFor(steps: string | undefined): MockRuntimeOptions {
   return steps === "manual" ? { manualSteps: true } : {};
 }
+
+export { chatTokenDelayFor } from "./chatConfig";

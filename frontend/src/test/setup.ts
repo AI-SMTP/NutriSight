@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 
+import { configureMockChat } from "../mocks/chatHandlers";
 import { HOLD_STEP_DELAY_MS, installMockRuntime } from "../mocks/runtime";
 import { server } from "../mocks/server";
 import { mockState } from "../mocks/state";
@@ -11,8 +12,10 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 // 수동 모드(manualSteps)는 첫 analyzing(intake)까지는 타이머로 진행하므로 업로드 직후 상태가 시간에 따라
 // 바뀐다. 그래서 수동 모드 대신 단계 간격을 setTimeout 최댓값으로 둔다. 단계 진행이 필요한 테스트는
 // 자기 런타임을 설치하고, 남은 타이머는 afterEach의 reset이 취소한다.
+// 대화 모의 턴은 토큰 간격 0으로 기다림 없이 이어진다. 간격이 필요한 테스트는 자기 값을 다시 설정한다.
 beforeEach(() => {
   installMockRuntime({ stepDelayMs: HOLD_STEP_DELAY_MS });
+  configureMockChat({ tokenDelayMs: 0 });
 });
 afterEach(() => {
   server.resetHandlers();

@@ -8,6 +8,7 @@
  *   순수 함수로 조회·전이하고, 쓰기가 성공하면 결과 이벤트를 `eventBus.publishSystem`으로 차례로 발행한다.
  * - 식후 사진·기준 사진 저장이 성공하면 처리 단계 런타임(`runtime.ts`)에 넘긴다. 단계 진행과
  *   `photo.status_changed` 발행, 기준 사진 재처리 규칙은 런타임이 맡는다.
+ * - 대화 API 4개(스레드 목록·생성, 메시지 조회, 질문 SSE)는 `chatHandlers.ts`가 맡는다.
  * - 사진 목록·재시도(`docs/specs/photo-pipeline.md` 'HTTP API')와 전량 기록의 끼니 기록 반영은 `mealActions.ts`의
  *   순수 함수로 계산한다. 재시도는 `queued` 커밋 → 상태 이벤트 발행 → 작업 등록 → 202 순서이고, 전량 기록은
  *   저장 → `intake.updated` → (`alert.changed`) → (상승이면) 상승 훅 → 200 순서다(응답은 훅을 기다리지 않는다).
@@ -23,6 +24,7 @@ import {
 import type { PatientDetail } from "../api/patients";
 import type { StaffZeroReason } from "../api/provisional";
 import type { SystemEvent } from "../api/systemEvents";
+import { chatHandlers } from "./chatHandlers";
 import {
   confirmRecommendation,
   createPrescription,
@@ -48,6 +50,7 @@ import {
   PLAN_NOT_FOUND_DETAIL,
   detailResponse as detail,
 } from "./errorHandlers";
+import { readJson } from "./requestBody";
 import { currentMockRuntime } from "./runtime";
 import { mockState } from "./state";
 import type { MockState } from "./types";
@@ -122,11 +125,6 @@ function textField(form: FormData, name: string): string | null {
 
 function now(): string {
   return new Date().toISOString();
-}
-
-/** JSON 본문. 읽을 수 없으면 `undefined`(검사기가 객체 아님으로 422 처리) */
-async function readJson(request: Request): Promise<unknown> {
-  return request.json().catch(() => undefined);
 }
 
 /** 환자가 있으면 `read` 결과를, 없으면 404를 돌려준다 */
@@ -276,4 +274,5 @@ export const handlers: HttpHandler[] = [
 
   ...photoHandlers,
   ...clinicalHandlers,
+  ...chatHandlers,
 ];

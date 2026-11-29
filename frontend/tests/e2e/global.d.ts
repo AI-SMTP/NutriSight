@@ -11,6 +11,12 @@ declare global {
       failNext(patientId: string): void;
       /** 그 환자의 `active` 카드를 다른 곳에서 고친 것처럼 바꾸고 `recommendation.updated`를 발행한다 */
       editCardExternally(patientId: string): void;
+      chat: {
+        /** 다음 대화 턴을 첫 토큰 뒤 `error{code, 고정 문장}`으로 끝낸다(`reset()`이 지운다) */
+        failNextTurn(code: string): void;
+        /** 다음 대화 턴의 응답 스트림을 첫 토큰 뒤 종료 이벤트 없이 닫는다(`reset()`이 지운다) */
+        dropNextStream(): void;
+      };
     };
   }
 }
