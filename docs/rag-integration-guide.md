@@ -10,7 +10,7 @@
 
 ## 1. 지원 환경과 의존성 설치
 
-- **OS**: Linux/WSL2 권장. macOS와 Windows 네이티브에서의 백엔드 기동은 미검증이다. Windows 네이티브는 `app_lock`이 `fcntl`을 import해서 앱이 뜨지 않는다(#25). Windows에서는 WSL2를 쓴다. PowerShell은 원문 다운로드와 해시 확인에만 쓸 수 있다.
+- **OS**: Linux/WSL2 또는 macOS. macOS에서는 2026-11-30 develop `5b5e74f`에서 `GUIDELINE_SEARCH=hybrid`로 백엔드가 기동하고 검색이 `status: ok`로 동작하는 것을 확인했다([시연 환경 설정 절차](demo-setup-guide.md) 11절). Windows 네이티브는 `app_lock`이 `fcntl`을 import해서 앱이 뜨지 않는다(#25). Windows에서는 WSL2를 쓴다. PowerShell은 원문 다운로드와 해시 확인에만 쓸 수 있다.
 - **런타임**: Python 3.12(`>=3.12,<3.13`), [uv](https://docs.astral.sh/uv/)
 
 ```bash
