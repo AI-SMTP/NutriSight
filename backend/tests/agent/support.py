@@ -2,19 +2,28 @@
 
 기본 scope는 `FakePatientData`의 NS01(active 카드 `ACTIVE_ID`)이다. 도구는 그래프 없이 모델의
 `tool_call` 모양으로 부르므로 결과가 `ToolMessage`(본문·`artifact`)로 온다.
+`run_turn`은 실제 대화 그래프로 질문 하나를 돌린다.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
-from langchain_core.messages import ToolMessage
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.state import CompiledStateGraph
 
+from app.recommender.agent.graph import RECURSION_LIMIT, build_chat_agent
 from app.recommender.agent.memory_cards import InMemoryChatCards
 from app.recommender.agent.tools import ChatCards, PatientScope, build_patient_tools
 from app.recommender.fake_guideline import FakeGuidelineSearch
@@ -27,11 +36,14 @@ from app.services.fake_patient_data import (
     default_cards,
 )
 from app.services.ports import PatientDataPort, RecommendationCard, RecommendationItem
+from tests.jobs.support import TIMEOUT
 
 THREAD_ID = "thr_test"
 SUMMARY_TOOL = "get_intake_summary"
 SEARCH_TOOL = "search_guidelines"
 DRAFT_TOOL = "draft_prescription"
+
+Before = Callable[[], Awaitable[object]]  # 모델이 그 응답을 내기 직전에 일어나는 일
 
 
 class RecordingChatCards:
@@ -159,3 +171,69 @@ def items_args(items: Iterable[RecommendationItem]) -> list[dict[str, Any]]:
 def numbered_items(template: RecommendationItem, count: int) -> tuple[RecommendationItem, ...]:
     """`item_id`만 다른 항목 `count`개."""
     return tuple(replace(template, item_id=f"n{index}") for index in range(count))
+
+
+class ScriptedModel(BaseChatModel):
+    """정해진 응답을 차례로 낸다. 응답마다 직전에 할 일을 둘 수 있다."""
+
+    script: list[tuple[Before | None, AIMessage]]
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedModel:
+        return self
+
+    def _generate(self, *args: Any, **kwargs: Any) -> ChatResult:
+        raise NotImplementedError("비동기 경로만 쓴다")
+
+    async def _agenerate(self, messages: list[BaseMessage], *args: Any, **kw: Any) -> ChatResult:
+        answered = sum(isinstance(message, AIMessage) for message in messages)
+        before, response = self.script[answered]
+        if before is not None:
+            await before()
+        return ChatResult(generations=[ChatGeneration(message=response)])
+
+
+def thread_config() -> RunnableConfig:
+    """`THREAD_ID` 스레드의 그래프 실행 설정."""
+    return {"configurable": {"thread_id": THREAD_ID}, "recursion_limit": RECURSION_LIMIT}
+
+
+def tool_call_message(*calls: tuple[str, str, dict[str, Any]]) -> AIMessage:
+    """본문 없이 도구 호출 `calls`(호출 ID, 도구 이름, 인자)만 있는 모델 응답."""
+    return AIMessage(
+        "",
+        tool_calls=[
+            {"type": "tool_call", "id": call_id, "name": name, "args": args}
+            for call_id, name, args in calls
+        ],
+    )
+
+
+def make_agent(
+    model: BaseChatModel,
+    scope: PatientScope | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+) -> CompiledStateGraph[Any, Any, Any, Any]:
+    """`scope`(기본 `make_scope()`)의 도구로 만든 그래프. 체크포인터 기본은 새 `InMemorySaver`."""
+    tools = build_patient_tools(scope or make_scope())
+    return build_chat_agent(model, tools, checkpointer or InMemorySaver())
+
+
+async def run_turn(
+    model: BaseChatModel,
+    scope: PatientScope,
+    question: str,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+) -> list[BaseMessage]:
+    """`scope`의 도구로 그래프를 새로 만들어 질문 하나를 돌리고 이번 턴의 메시지를 돌려준다.
+
+    `checkpointer`를 다시 넘기면 같은 스레드를 잇는다. 없으면 새 `InMemorySaver`다.
+    """
+    agent = make_agent(model, scope, checkpointer)
+    async with asyncio.timeout(TIMEOUT):
+        earlier = (await agent.aget_state(thread_config())).values.get("messages", [])
+        state = await agent.ainvoke({"messages": [HumanMessage(question)]}, thread_config())
+    return state["messages"][len(earlier) :]

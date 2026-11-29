@@ -16,9 +16,7 @@ from typing import Any
 
 import pytest
 from langchain.agents import create_agent
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langsmith import tracing_context
 
@@ -30,11 +28,14 @@ from tests.agent.support import (
     DRAFT_TOOL,
     SUMMARY_TOOL,
     THREAD_ID,
+    Before,
     RecordingChatCards,
+    ScriptedModel,
     active_card,
     body,
     items_args,
     make_scope,
+    tool_call_message,
 )
 from tests.contracts.chat_cards import KEEP_ALL
 from tests.jobs.support import TIMEOUT
@@ -45,30 +46,6 @@ DRAFT_A = (replace(AGENT_ITEM, title="초안 A"), DOCTOR_ITEM)
 DRAFT_B = (replace(AGENT_ITEM, title="초안 B"), DOCTOR_ITEM)
 
 Call = tuple[str, dict[str, Any]]
-Before = Callable[[], Awaitable[object]]  # 모델이 그 응답을 내기 직전에 일어나는 일
-
-
-class ScriptedModel(BaseChatModel):
-    """정해진 응답을 차례로 낸다. 응답마다 직전에 할 일을 둘 수 있다."""
-
-    script: list[tuple[Before | None, AIMessage]]
-
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedModel:
-        return self
-
-    def _generate(self, *args: Any, **kwargs: Any) -> ChatResult:
-        raise NotImplementedError("비동기 경로만 쓴다")
-
-    async def _agenerate(self, messages: list[BaseMessage], *args: Any, **kw: Any) -> ChatResult:
-        answered = sum(isinstance(message, AIMessage) for message in messages)
-        before, response = self.script[answered]
-        if before is not None:
-            await before()
-        return ChatResult(generations=[ChatGeneration(message=response)])
 
 
 class ThreadedChatCards:
@@ -177,11 +154,11 @@ class Turn:
         script: list[tuple[Before | None, AIMessage]] = []
         for index, response in enumerate(responses):
             before, calls = response if isinstance(response, tuple) else (None, response)
-            tool_calls = [
-                {"type": "tool_call", "id": f"c{index}-{n}", "name": name, "args": args}
-                for n, (name, args) in enumerate(calls)
-            ]
-            script.append((before, AIMessage("", tool_calls=tool_calls)))
+            ids = (f"c{index}-{n}" for n in range(len(calls)))
+            message = tool_call_message(
+                *((call_id, name, args) for call_id, (name, args) in zip(ids, calls, strict=True))
+            )
+            script.append((before, message))
         script.append((None, AIMessage("끝")))
         tools = list(build_patient_tools(make_scope(cards=self.cards)))
         agent = create_agent(ScriptedModel(script=script), tools=tools)
