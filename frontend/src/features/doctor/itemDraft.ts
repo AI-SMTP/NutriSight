@@ -122,6 +122,11 @@ export function validateDraftItem(draft: DraftItem): DraftErrors {
   return Object.fromEntries(checks.filter(([, message]) => message !== undefined));
 }
 
+/** 칸 오류가 있는 항목이 하나라도 있는지(카드 편집·직접 처방이 함께 쓴다) */
+export function hasDraftErrors(items: readonly DraftItem[]): boolean {
+  return items.some((item) => Object.keys(validateDraftItem(item)).length > 0);
+}
+
 function inRange(value: number, min: number, max: number): boolean {
   return value >= min && value <= max;
 }

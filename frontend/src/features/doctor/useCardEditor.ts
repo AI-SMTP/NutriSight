@@ -31,7 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import { patchRecommendation, type Recommendation } from "../../api/patients";
 import { toApiError, type ApiError } from "../../api/provisional";
 import type { FetchResult } from "../shared/useResource";
-import { draftFromItem, toItemInput, validateDraftItem, type DraftItem } from "./itemDraft";
+import { draftFromItem, hasDraftErrors, toItemInput, type DraftItem } from "./itemDraft";
 import { EDIT_MESSAGES as E, writeErrorMessage } from "./messages";
 
 export type EditorPhase = "editing" | "reloading" | "pinned" | "closed" | "reloadFailed";
@@ -125,10 +125,6 @@ function failureNotice(error: ApiError): string {
   return error.reason === "not_editable" ? E.notEditable : E.stale;
 }
 
-function hasErrors(items: readonly DraftItem[]): boolean {
-  return items.some((item) => Object.keys(validateDraftItem(item)).length > 0);
-}
-
 /** 세션 `id`가 아직 지금 세션일 때만 바꾼다(세션 귀속) */
 function updateSession(store: EditorStore, id: number, change: (s: EditSession) => EditSession) {
   const state = store.read();
@@ -167,7 +163,7 @@ function saveDraft(store: EditorStore): void {
   const { session, savingSessionId } = store.read();
   if (session === null || !canSave(session.phase) || savingSessionId === session.id) return;
   const { id } = session;
-  if (hasErrors(session.items)) {
+  if (hasDraftErrors(session.items)) {
     updateSession(store, id, (s) => ({ ...s, showErrors: true }));
     return;
   }

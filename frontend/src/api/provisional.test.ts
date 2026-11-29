@@ -13,6 +13,7 @@ import {
   CALL_OPTIONS,
   getMeal,
   getMeta,
+  isOutcomeUnknown,
   mealPlanId,
   readBody,
   recordStaffZero,
@@ -793,5 +794,28 @@ describe("공용 요청 도우미 export", () => {
     await expect(readBody<MetaResponse>(response, ["demo_date"])).resolves.toEqual({
       demo_date: DATE,
     });
+  });
+});
+
+describe("isOutcomeUnknown", () => {
+  it.each([
+    ["연결 오류", new ApiError("network")],
+    ["상태 없는 server", new ApiError("server")],
+    ["500", new ApiError("server", 500)],
+    ["503", new ApiError("server", 503)],
+    ["2xx 본문 형식 오류", new ApiError("server", 201)],
+  ])("결과를 모르는 실패: %s", (_label, error) => {
+    expect(isOutcomeUnknown(error)).toBe(true);
+  });
+
+  it.each([
+    ["400", new ApiError("server", 400)],
+    ["429", new ApiError("server", 429)],
+    ["404", new ApiError("not_found", 404)],
+    ["409", new ApiError("conflict", 409)],
+    ["413", new ApiError("too_large", 413)],
+    ["422", new ApiError("invalid", 422)],
+  ])("서버가 거절한 실패: %s", (_label, error) => {
+    expect(isOutcomeUnknown(error)).toBe(false);
   });
 });

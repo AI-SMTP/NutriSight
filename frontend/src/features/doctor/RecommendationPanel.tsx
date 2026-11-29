@@ -24,8 +24,10 @@
  *   시트 열림·요청 중 전체 잠금, 편집 중 수정·확정·체크 상자 잠금, 재조회 중 확정·체크 상자 잠금이다.
  * - 확정 실패 안내는 시트가 열려 있으면 시트 안에, 닫혀 있으면 패널 끝에 보인다. 다시 만들기 시트를 열거나
  *   편집을 시작하면 지운다.
- * - 카드가 사라져 포커스가 있던 패널 안 요소가 빠지면 패널 제목으로 포커스를 옮긴다(`useCardFocusFallback`).
- *   확정 시트가 닫힐 때 "확정"이 포커스를 받지 못해도 같은 제목으로 간다.
+ * - 카드가 사라져 포커스가 있던 패널 안 요소가 빠지면 패널 제목으로 포커스를 옮긴다(`usePanelFocusFallback`, 제안).
+ *   확정 201·409·404 뒤 재조회나 SSE 재조회로 카드가 없어지거나 바뀌어 "확정"·"수정"·체크 상자가 DOM에서 빠지는 경우다.
+ *   확정 시트가 닫힐 때 "확정"이 포커스를 받지 못해도 같은 제목으로 간다. 편집기가 사라질 때의 "수정" 복귀
+ *   (`useReturnFocus`)가 먼저 돌면 포커스가 body가 아니므로 건드리지 않는다.
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -47,7 +49,7 @@ import {
 } from "./messages";
 import { cardLocks, panelMode } from "./panelLocks";
 import { RecommendationCard, type RegenerateKind } from "./RecommendationCard";
-import { useCardFocusFallback } from "./useCardFocusFallback";
+import { usePanelFocusFallback } from "./usePanelFocusFallback";
 import { useCardEditor, type CardEditor as CardEditorState } from "./useCardEditor";
 import { useConfirmItems } from "./useConfirmItems";
 
@@ -162,7 +164,7 @@ function usePanelState({ patientId, resource, refetchAfterConfirm }: Recommendat
     confirm,
     locks: cardLocks(mode),
     focus: useReturnFocus(editing),
-    titleRef: useCardFocusFallback(),
+    titleRef: usePanelFocusFallback(),
     onRegenerate,
     onEdit,
   };

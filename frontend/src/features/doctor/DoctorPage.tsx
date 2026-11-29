@@ -6,6 +6,7 @@ import { useParams } from "react-router";
 import mealStyles from "../shared/MealScreen.module.css";
 import { RESOURCE_MESSAGES } from "../shared/ResourcePanel";
 import { AlertPanel } from "./AlertPanel";
+import { DirectPrescription } from "./DirectPrescription";
 import styles from "./DoctorPage.module.css";
 import { IntakeTrend } from "./IntakeTrend";
 import { DOCTOR_MESSAGES, PANEL_TITLES } from "./messages";
@@ -73,6 +74,11 @@ function PatientPanels({ patientId, screen }: { patientId: string; screen: Docto
           void screen.prescriptions.refetch();
           void screen.trend.refetch();
         }}
+      />
+      <DirectPrescription
+        patientId={patientId}
+        prescriptions={screen.prescriptions}
+        refetchTrend={() => void screen.trend.refetch()}
       />
       <PrescriptionHistory resource={screen.prescriptions} />
     </>

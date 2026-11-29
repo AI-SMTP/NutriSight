@@ -152,3 +152,25 @@ export const CONFIRM_MESSAGES = {
 export function confirmErrorMessage(kind: ApiErrorKind): string {
   return kind === "conflict" ? CONFIRM_MESSAGES.conflict : writeErrorMessage(kind);
 }
+
+/**
+ * 직접 처방 문구(스펙 3.6 '직접 처방', 계획 Story 14).
+ * - 스펙 문구: "직접 처방", 확인 중·저장 확인·결과 미확인 안내, "다시 확인", "새 처방으로 다시 작성"과 그 경고.
+ *   404·422·연결 실패 안내는 `writeErrorMessage`(오류 표)를 쓴다.
+ * - 제안 문구: 편집기 이름 "직접 처방 편집", "취소", 확인 시트 제목·본문, 다시 작성 시트 제목.
+ *   "확정"·100개 상한 안내·시트 항목 목록 이름은 `CONFIRM_MESSAGES`의 문구를 함께 쓴다 (제안).
+ */
+export const DIRECT_MESSAGES = {
+  open: "직접 처방",
+  editor: "직접 처방 편집",
+  cancel: "취소",
+  sheetTitle: "직접 처방을 확정할까요?",
+  sheetMessage: "아래 항목으로 처방을 확정합니다.",
+  checking: "저장되었는지 확인하는 중입니다",
+  saved: "처방이 저장되어 있었습니다",
+  unconfirmed: "저장 결과를 확인하지 못했습니다. 잠시 뒤 다시 확인하세요.",
+  recheck: "다시 확인",
+  rewrite: "새 처방으로 다시 작성",
+  rewriteTitle: "새 처방으로 다시 작성할까요?",
+  rewriteWarning: "앞선 요청이 늦게 저장되면 처방이 두 건이 될 수 있습니다.",
+} as const;

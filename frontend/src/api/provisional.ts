@@ -120,6 +120,19 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 쓰기 요청의 실패가 "서버가 커밋했는지 모르는" 실패인지(스펙 3.6 '직접 처방'의 응답을 받지 못한 경우: 네트워크 오류·5xx).
+ * - `network`, 상태 없는 `server`(`ApiError`가 아닌 실패), 5xx는 참이다.
+ * - 2xx인데 본문을 읽지 못한 `server`도 참이다. 서버가 커밋한 뒤 본문만 어긋났을 가능성이 높기 때문이다 (제안).
+ * - 그 밖의 4xx(404·409·413·422·400·429 등)는 서버가 거절한 것이라 거짓이다.
+ */
+export function isOutcomeUnknown(error: ApiError): boolean {
+  if (error.kind === "network") return true;
+  if (error.kind !== "server") return false;
+  const { status } = error;
+  return status === undefined || status >= 500 || (status >= 200 && status < 300);
+}
+
 /** 실패를 `ApiError`로 맞춘다. `ApiError`가 아닌 실패는 `server`다 */
 export function toApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError("server", undefined, { cause: error });
