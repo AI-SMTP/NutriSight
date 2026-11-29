@@ -9,10 +9,14 @@
  *   금식 환자(NS01)는 세 끼 모두 `npo`다. 취소(`cancelled`)는 기본값에 두지 않고 테스트가 주입한다.
  */
 import { mealPlanId, type Meal, type Slot } from "../api/provisional";
+import { createClinicalState, type ClinicalOverrides } from "./clinicalFixtures";
+import { applyRecordOverrides, assertKnownIds, mealOrderId } from "./fixtureUtils";
 import { breakfastScenario, dinnerScenario, lunchScenario, type MealScenario } from "./scenarios";
 import type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
 
 export type { MockOrder, MockPatient, MockPhoto, MockPlan, MockState } from "./types";
+export type { ClinicalOverrides } from "./clinicalFixtures";
+export { mealOrderId } from "./fixtureUtils";
 
 /** 시연일 D (시드 `seed_meta.demo_date`와 같은 값) */
 export const DEMO_DATE = "2026-11-27";
@@ -23,11 +27,6 @@ export const DEMO_DATE = "2026-11-27";
  * 시드와 다르게 둔다(어느 끼니를 골라도 금식 배지가 보이도록 한 팀 제안안).
  */
 export const NPO_PATIENT_ID = "NS01";
-
-/** 발주 ID (data-model.md 4절 예: `NS07_2026-11-23_lunch`) */
-export function mealOrderId(patientId: string, date: string, meal: Meal): string {
-  return `${patientId}_${date}_${meal}`;
-}
 
 function patient(patient_id: string, room: string): MockPatient {
   return { patient_id, display_name: patient_id, room };
@@ -155,15 +154,8 @@ export interface StateOverrides {
   orders?: Readonly<Record<string, OrderOverride>>;
   photos?: Readonly<Record<string, PhotoOverride>>;
   plans?: Readonly<Record<string, PlanOverride>>;
-}
-
-/** 덮어쓰기 키가 모두 픽스처에 있는지 확인한다. 오타를 조용히 넘기지 않도록 던진다 */
-function assertKnownIds(label: string, ids: Iterable<string>, overrides: object): void {
-  const known = new Set(ids);
-  const unknown = Object.keys(overrides).filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    throw new Error(`픽스처에 없는 ${label} ID: ${unknown.join(", ")}`);
-  }
+  /** 환자·추천·처방 상태 부분 덮어쓰기(생성 실패 주입 `failGeneration` 포함) */
+  clinical?: ClinicalOverrides;
 }
 
 function applyOrderOverrides(
@@ -172,14 +164,17 @@ function applyOrderOverrides(
 ): MockOrder[] {
   assertKnownIds(
     "발주",
+    Object.keys(overrides),
     orders.map((o) => o.meal_order_id),
-    overrides,
   );
-  return orders.flatMap((order) => {
-    if (!Object.hasOwn(overrides, order.meal_order_id)) return [order];
-    const override = overrides[order.meal_order_id];
-    return override === null ? [] : [{ ...order, ...override }];
-  });
+  const byId = Object.fromEntries(orders.map((o) => [o.meal_order_id, o]));
+  const patched = Object.fromEntries(
+    Object.entries(overrides).map(([id, override]) => [
+      id,
+      override === null ? null : { ...byId[id]!, ...override },
+    ]),
+  );
+  return Object.values(applyRecordOverrides(byId, patched));
 }
 
 /** ID별 부분 덮어쓰기(사진·계획 공용). 없는 ID는 던진다 */
@@ -189,7 +184,7 @@ function applyPatches<T extends object>(
   idOf: (item: T) => string,
   patches: Readonly<Record<string, NoInfer<Partial<T>>>>,
 ): T[] {
-  assertKnownIds(label, items.map(idOf), patches);
+  assertKnownIds(label, Object.keys(patches), items.map(idOf));
   return items.map((item) =>
     Object.hasOwn(patches, idOf(item)) ? { ...item, ...patches[idOf(item)] } : item,
   );
@@ -199,6 +194,7 @@ function applyPatches<T extends object>(
 export function createInitialState(options: { overrides?: StateOverrides } = {}): MockState {
   const meals = MEALS.map(buildMeal);
   const overrides = options.overrides ?? {};
+  const fixtureOrders = meals.flatMap((m) => m.orders);
   return {
     demoDate: DEMO_DATE,
     patients: PATIENTS,
@@ -208,10 +204,7 @@ export function createInitialState(options: { overrides?: StateOverrides } = {})
       (p) => p.meal_plan_id,
       overrides.plans ?? {},
     ),
-    orders: applyOrderOverrides(
-      meals.flatMap((m) => m.orders),
-      overrides.orders ?? {},
-    ),
+    orders: applyOrderOverrides(fixtureOrders, overrides.orders ?? {}),
     photos: applyPatches(
       "사진",
       meals.flatMap((m) => m.photos),
@@ -219,5 +212,11 @@ export function createInitialState(options: { overrides?: StateOverrides } = {})
       overrides.photos ?? {},
     ),
     nextPhotoSeq: 1,
+    clinical: createClinicalState({
+      demoDate: DEMO_DATE,
+      patients: PATIENTS,
+      orderIds: fixtureOrders.map((o) => o.meal_order_id),
+      overrides: overrides.clinical,
+    }),
   };
 }

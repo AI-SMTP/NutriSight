@@ -1,4 +1,5 @@
 // 모의 픽스처(fixtures.ts)와 모의 상태 보관소(state.ts) 테스트.
+import { PATIENT_IDS } from "../test/clinicalApi";
 import { createInitialState, DEMO_DATE, mealOrderId, NPO_PATIENT_ID } from "./fixtures";
 import { mockState } from "./state";
 
@@ -156,5 +157,82 @@ describe("mockState", () => {
     expect(mockState.get().orders.find((o) => o.meal_order_id === NS03_LUNCH)?.order_status).toBe(
       "cancelled",
     );
+  });
+});
+
+describe("임상 픽스처(clinical)", () => {
+  it("10명 모두 상세와 시연일 이전 13일 추이가 있다", () => {
+    const { clinical } = createInitialState();
+
+    for (const id of PATIENT_IDS) {
+      expect(clinical.details[id]?.patient_id).toBe(id);
+      const history = clinical.history[id] ?? [];
+      expect(history).toHaveLength(13);
+      expect(history[0]?.date).toBe("2026-11-14");
+      expect(history.at(-1)?.date).toBe("2026-11-26");
+    }
+  });
+
+  it("초기 판정 분포: NS03 caution, NS10 warning, NS01 null, 나머지 none", () => {
+    const { clinical } = createInitialState();
+
+    expect(clinical.alerts.NS03).toMatchObject({ level: "caution", nutrients: ["energy"] });
+    expect(clinical.alerts.NS10).toMatchObject({
+      level: "warning",
+      nutrients: ["energy", "protein"],
+    });
+    expect(clinical.alerts.NS01).toBeNull();
+    for (const id of ["NS02", "NS04", "NS05", "NS06", "NS07", "NS08", "NS09"]) {
+      expect(clinical.alerts[id]?.level).toBe("none");
+    }
+  });
+
+  it("NS10만 active 카드 1장과 처방 1건이 있고, 생성 실패 주입은 비어 있다", () => {
+    const { clinical } = createInitialState();
+
+    expect(clinical.recommendations).toHaveLength(1);
+    expect(clinical.recommendations[0]).toMatchObject({
+      patient_id: "NS10",
+      status: "active",
+      alert_id: clinical.alerts.NS10?.alert_id,
+    });
+    expect(clinical.recommendations[0]?.items.map((i) => i.item_id)).toEqual([
+      "fortify",
+      "review",
+      "ons",
+    ]);
+    expect(clinical.prescriptions.map((p) => p.patient_id)).toEqual(["NS10"]);
+    expect(clinical.failGeneration).toEqual([]);
+  });
+
+  it("초기 끼니 기록은 시연일 기록 발주와 맞는다", () => {
+    const state = createInitialState();
+    const recorded = state.orders
+      .filter((o) => o.record_status === "recorded")
+      .map((o) => o.meal_order_id)
+      .sort();
+
+    expect(Object.keys(state.clinical.mealRecords).sort()).toEqual(recorded);
+    expect(state.clinical.mealRecords[mealOrderId("NS06", DEMO_DATE, "lunch")]).toEqual({
+      energy_kcal: 0,
+      protein_g: 0,
+    });
+  });
+
+  it("clinical 덮어쓰기를 얹는다", () => {
+    const state = createInitialState({
+      overrides: { clinical: { alerts: { NS02: null }, failGeneration: ["NS10"] } },
+    });
+
+    expect(state.clinical.alerts.NS02).toBeNull();
+    expect(state.clinical.failGeneration).toEqual(["NS10"]);
+  });
+
+  it.each([
+    ["판정", { alerts: { NS99: null } }, /NS99/],
+    ["생성 실패", { failGeneration: ["NS77"] }, /NS77/],
+    ["끼니 기록", { mealRecords: { "NS99_2026-11-27_lunch": null } }, /NS99_2026-11-27_lunch/],
+  ])("clinical 덮어쓰기의 모르는 %s ID는 던진다", (_label, clinical, pattern) => {
+    expect(() => createInitialState({ overrides: { clinical } })).toThrow(pattern);
   });
 });

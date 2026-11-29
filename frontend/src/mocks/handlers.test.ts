@@ -11,8 +11,21 @@ import {
   type MealDetail,
   type MealOrderSummary,
 } from "../api/provisional";
+import {
+  confirmRecommendation,
+  createPrescription,
+  getAlert,
+  getIntakeTrend,
+  getPatient,
+  getRecommendation,
+  listPatients,
+  listPrescriptions,
+  patchRecommendation,
+  regenerateRecommendation,
+} from "../api/patients";
 import { orderBadge } from "../lib/mealStatus";
 import { expectApiError, jpegBlob } from "../test/apiError";
+import { NS10_CARD, newItem } from "../test/clinicalApi";
 import { useNodeFileForMultipart } from "../test/nodeFile";
 import { DEMO_DATE, mealOrderId, NPO_PATIENT_ID } from "./fixtures";
 import { errorHandlers } from "./handlers";
@@ -352,6 +365,16 @@ describe("errorHandlers", () => {
     baselineUpload: () => uploadBaseline(DEMO_DATE, "dinner", jpegBlob()),
     postUpload: () => upload("NS03"),
     staffZero: () => recordStaffZero(mealOrderId("NS03", DEMO_DATE, "lunch"), "refused"),
+    patients: () => listPatients(),
+    patient: () => getPatient("NS02"),
+    intake: () => getIntakeTrend("NS02"),
+    alert: () => getAlert("NS02"),
+    recommendation: () => getRecommendation("NS10"),
+    patchRecommendation: () => patchRecommendation(NS10_CARD, [], "x"),
+    confirmRecommendation: () => confirmRecommendation(NS10_CARD, ["fortify"], "x"),
+    regenerate: () => regenerateRecommendation("NS10"),
+    createPrescription: () => createPrescription("NS10", [newItem()]),
+    prescriptions: () => listPrescriptions("NS10"),
   } satisfies Record<keyof typeof errorHandlers, () => Promise<unknown>>;
 
   const kinds: [Exclude<ApiErrorKind, "network">, number][] = [
