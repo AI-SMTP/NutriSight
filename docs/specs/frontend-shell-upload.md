@@ -115,13 +115,16 @@ backend/
 
 | 경로 | 화면 |
 | --- | --- |
-| `/` | 역할 선택. 영양사(→ `/baseline`), 요양보호사(→ `/post-meal`). 의사·처리 상태는 "준비 중"으로 비활성. 아래쪽에 "촬영 확인" 링크. 고른 역할은 저장하지 않는다(URL이 곧 화면, 접근 제어 없음) |
+| `/` | 역할 선택. 영양사(→ `/baseline`), 요양보호사(→ `/post-meal`), 의사(→ `/doctor`), 처리 상태(→ `/status`). 아래쪽에 "촬영 확인" 링크. 고른 역할은 저장하지 않는다(URL이 곧 화면, 접근 제어 없음) |
 | `/baseline` | ① 기준 식전 사진 |
 | `/post-meal` | ② 식후 사진 |
+| `/doctor` | ③ 환자별 대시보드(의사). PC 레이아웃 |
+| `/doctor/:patientId` | ③ 환자별 대시보드, 환자를 주소로 지정. PC 레이아웃 |
+| `/status` | ④ 시스템 처리 상태. PC 레이아웃 |
 | `/camera-check` | 촬영 확인. API를 부르지 않는다 |
 | 그 밖 | `/`로 이동 |
 
-모든 화면이 `AppLayout`(서비스 이름 "NutriSight", 화면 제목, 역할 배지)을 공유한다. `/baseline`과 `/post-meal`은 그 안의 `MealScreensLayout`(SSE Provider)을 한 번 더 공유한다.
+모든 화면이 `AppLayout`(서비스 이름 "NutriSight", 화면 제목, 역할 배지)을 공유한다. `/baseline`과 `/post-meal`은 그 안의 `MealScreensLayout`(SSE Provider)을 한 번 더 공유하고, `/doctor`·`/doctor/:patientId`·`/status`는 `DeskScreensLayout`(PC 너비, SSE Provider)을 공유한다. 화면 ③④의 코드는 `lazy` import로 따로 청크가 되어 ①②를 여는 휴대전화가 내려받지 않는다.
 
 ### 디자인 토큰
 
@@ -344,11 +347,25 @@ API 함수는 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일
 
 ### MSW 처리 단계
 
-식후 사진을 받으면 `mocks/runtime.ts`의 런타임이 `uploaded → queued → analyzing(intake) → analyzing(nutrition) → analyzing(alert) → done` 순서로 단계를 진행한다. `recommendation` 단계는 생략한다. 단계마다 사진 상태를 바꾸고, 그 사진이 지금 연결된 발주의 `record_status`를 함께 바꾸며(`uploaded`·`waiting_baseline`·`queued`·`analyzing` → `pending`, `done` → `recorded`, `not_determinable` → `not_determinable`, `failed` → `failed`), `photo.status_changed`를 모의 이벤트 버스에 발행한다. `done` 이벤트에는 `outcome: "no_change"`가 붙는다.
+식후 사진을 받으면 `mocks/runtime.ts`의 런타임이 `uploaded → queued → analyzing(intake) → analyzing(nutrition) → analyzing(alert)`까지 차례로 진행한다. 그다음은 판정 수준의 변화에 따라 아래 세 분기 중 하나다. 단계마다 사진 상태를 바꾸고, 그 사진이 지금 연결된 발주의 `record_status`를 함께 바꾸며, `photo.status_changed`를 모의 이벤트 버스에 발행한다. 발주 `record_status` 대응은 `uploaded`·`waiting_baseline`·`queued`와 `analyzing(recommendation)`을 뺀 `analyzing` → `pending`, `analyzing(recommendation)`과 `done` → `recorded`, `not_determinable` → `not_determinable`, `failed` → `failed`다.
 
+`analyzing(alert)` 다음 전이는 한 번의 상태 계산에서 끼니 기록, 발주 `recorded`, 판정, 사진의 다음 상태를 함께 저장한다. 저장한 뒤 `intake.updated`와(판정 수준이 바뀌었으면) `alert.changed`를 사진 이벤트보다 먼저 발행한다. 다음 상태는 판정 수준의 변화로 정한다.
+
+| 판정 수준의 변화 | 사진의 다음 상태 | 이벤트 |
+| --- | --- | --- |
+| 오름(`none < caution < warning`) | `analyzing(recommendation)`. 발주는 이미 `recorded`다. 다음 전이에서 추천 카드를 만든 뒤 `done`(`stage = recommendation`, `outcome = warning_raised`)으로 끝난다 | `intake.updated`, `alert.changed`, 다음 전이에서 `recommendation.created`(카드를 만들었을 때만), `photo.status_changed` |
+| 바뀌었지만 오르지 않음 | `done`(`stage = alert`, `outcome = alert_changed`) | `intake.updated`, `alert.changed`, `photo.status_changed` |
+| 같음 | `done`(`stage = alert`, `outcome = no_change`) | `intake.updated`, `photo.status_changed` |
+
+- 오름 분기에서 그 환자의 현재 카드(`active`·`failed` 중 최신)가 같은 판정(`alert_id`)에 연결돼 있으면 카드를 만들지 않고 `recommendation.created`도 내지 않는다. 사진은 같은 상태(`done`, `recommendation`, `warning_raised`)로 끝난다.
+- 전량 기록으로 수준이 오르면 사진 이벤트 없이 `intake.updated` → `alert.changed`를 발행하고, 응답을 돌려준 뒤 상승 훅이 단계 간격 타이머로 카드를 만들어 `recommendation.created`를 발행한다. 같은 판정의 카드가 있으면 건너뛴다. 전량 기록의 섭취량은 0이다.
+- 판정 수준은 모의 경고 시나리오(`StateOverrides.alertScenarios`)가 정한다. 기본값은 NS03이 `warning`(초기 `caution`에서 오름), NS10이 `caution`(초기 `warning`에서 내림)이고 나머지 환자는 수준을 유지한다. 판정이 없던 환자는 첫 판정이 `none`이다(제안, 모의 전용). 사진 기록의 섭취량은 배식 계획 열량·단백질 합의 60%로 고정한다(제안, 모의 전용).
+- `nutrition`·`alert` 중간 전이는 모의 전용이다. 실제 백엔드는 기록 반영을 한 트랜잭션에서 끝낸다.
+- 사진 연결이 끊긴 발주(재촬영 필요 상태의 이전 사진 등)의 사진은 기록과 판정을 바꾸지 않고 `done`(`stage = alert`, `outcome = no_change`)으로 끝낸다.
+- 시각은 두 가지다. 사진 행과 사진 이벤트의 시각은 런타임의 `now`(시스템 ISO 시각)이고, 끼니 기록·판정·카드와 그 이벤트의 시각은 시연일 09:00에서 호출마다 1초씩 늘어나는 모의 시계(`clinical.ts`의 `tick`)다.
 - 단계 간격은 기본 800ms다. `VITE_MOCK_STEPS=manual`이면(`manualSteps`) 처리마다 첫 `analyzing(intake)`에서 멈추고 `finishAll()`이 남은 단계를 끝낸다.
 - 기준 사진이 없는 끼니의 식후 사진은 `waiting_baseline`에서 멈추고 발주는 `pending`이다. 그 끼니에 기준 사진이 처음 등록되면 대기 사진을 `queued`부터 이어서 처리한다.
-- 결과를 `not_determinable`·`failed`로 끝내는 주입 지점(`resolveResult`)은 테스트용이다. 이 경우 `intake` 단계에서 끝난다.
+- 결과를 `not_determinable`·`failed`로 끝내는 주입 지점(`resolveResult`)은 테스트용이다. 이 경우 `intake` 단계에서 끝나며 끼니 기록·판정을 바꾸지 않고 `intake.updated`도 내지 않는다(제안, 모의 전용). 개발 전역 `failNext(patientId)`는 그 환자의 다음 섭취 추정을 한 번 `failed`로 끝낸다.
 - 기준 사진을 저장한 직후(최초·교체 모두) 이벤트 `{photo_id, kind: "baseline", meal_plan_id, patient_id: null, meal_order_id: null, status: "uploaded", stage: null, at}`를 발행한다. 대기 사진이 없는 끼니에서도 발행하므로, 같은 모의 상태를 보는 화면 ②가 기준 사진 안내를 갱신한다(`docs/system-architecture.md` 3-1절 4단계).
 - 브라우저에서는 `sseHandler.ts`가 `GET /api/events`를 `msw/sse`로 모의한다. 연결 직후 `retry: 2000` 프레임을 먼저 보내고(첫 덩어리가 와야 응답이 열린다), 이후 이벤트 버스의 이벤트를 `event: photo.status_changed` 메시지(JSON 데이터)로 보낸다. 요청이 중단되면 버스 구독을 끊는다. Vitest 공용 서버에는 이 핸들러를 넣지 않는다.
 
@@ -365,9 +382,8 @@ API 함수는 `api/provisional.ts` 한 파일이다. 화면과 훅은 이 파일
 
 ### finishAll과 reset
 
-`window.__nutrisightMock = {reset, finishAll}`은 개발 전용 전역이며 MSW 모드에서 워커 시작에 성공한 뒤에만 만든다.
-
-- `finishAll()`은 호출 시점에 런타임이 가진 식후 사진 작업 전부를, 정지 지점에 도달했는지와 무관하게(`uploaded`·`queued`·`analyzing` 어느 단계든) 종료 상태까지 진행해 이벤트를 보낸다. 단계마다 걸린 타이머를 먼저 취소해 같은 단계 이벤트가 두 번 나가지 않으며, 호출 뒤 타이머를 흘려도 추가 이벤트가 없다. 재분석 예약이 걸린 작업은 예약된 재처리까지 끝낸다. `waiting_baseline` 사진은 시작되지 않은 작업이므로 건드리지 않는다. 호출 시점과 무관하게 결과가 같아서 E2E가 단계 타이머와 경쟁하지 않는다.
+`window.__nutrisightMock = {reset, finishAll, failNext, editCardExternally}`은 개발 전용 전역이며 MSW 모드에서 워커 시작에 성공한 뒤에만 만든다. `failNext(patientId)`는 그 환자의 다음 섭취 추정을 한 번 실패시키고(`reset()`이 비운다, 모르는 환자 ID면 던진다), `editCardExternally(patientId)`는 그 환자의 `active` 카드를 다른 곳에서 고친 것처럼 바꾸고 `recommendation.updated`를 발행한다(카드가 없으면 아무것도 하지 않는다, 제안).
+- `finishAll()`은 호출 시점에 런타임이 가진 식후 사진 작업 전부를, 정지 지점에 도달했는지와 무관하게(`uploaded`·`queued`·`analyzing` 어느 단계든) 종료 상태까지 진행해 이벤트를 보낸다. 단계마다 걸린 타이머를 먼저 취소해 같은 단계 이벤트가 두 번 나가지 않으며, 호출 뒤 타이머를 흘려도 추가 이벤트가 없다. 재분석 예약이 걸린 작업은 예약된 재처리까지 끝낸다. 전량 기록 경로에서 걸린 상승 훅도 함께 실행한다. `waiting_baseline` 사진은 시작되지 않은 작업이므로 건드리지 않는다. 호출 시점과 무관하게 결과가 같아서 E2E가 단계 타이머와 경쟁하지 않는다.
 - `reset()`은 런타임의 타이머와 작업을 모두 취소한 뒤 모의 상태를 픽스처 초기값으로 되돌린다(사진 번호 `mock_photo_N`도 다시 1부터다). 각 E2E 테스트는 시작할 때 이 함수를 부른다.
 - Vitest 공용 설정(`src/test/setup.ts`)은 테스트마다 단계 간격을 `setTimeout` 최댓값으로 둔 런타임을 설치해 단계가 스스로 진행하지 않게 하고, `afterEach`에서 `reset()`한다. 완료까지 보는 테스트는 자기 런타임을 설치한다.
 
