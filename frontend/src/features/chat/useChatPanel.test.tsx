@@ -314,6 +314,18 @@ describe("프레임 묶음 반영", () => {
     stream.close();
   });
 
+  it("턴 도중 onCardUpdated가 바뀌면 card_updated는 마지막 렌더의 함수를 부른다", async () => {
+    const { onCardUpdated, rerender, props, stream } = await startHeldTurn(manualFrames().schedule);
+    const latest = vi.fn();
+
+    rerender({ ...props, onCardUpdated: latest });
+    stream.push({ name: "card_updated", data: { recommendation_id: "rec_1" } });
+
+    await waitFor(() => expect(latest).toHaveBeenCalledTimes(1));
+    expect(onCardUpdated).not.toHaveBeenCalled();
+    stream.close();
+  });
+
   it("종료 이벤트를 받으면 남은 버퍼를 프레임을 기다리지 않고 반영한 뒤 턴을 끝낸다", async () => {
     const { panel, stream } = await startHeldTurn(manualFrames().schedule);
 

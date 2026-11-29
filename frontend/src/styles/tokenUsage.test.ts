@@ -1,37 +1,20 @@
 // 모든 CSS 모듈이 색·모서리·글꼴을 토큰 변수로만 쓰고, 누를 수 있는 요소가 --touch-min을 지키는지 확인한다.
 // jsdom은 레이아웃을 계산하지 않으므로 44px 실측은 Playwright E2E에서 한다.
 
-// Vitest는 CSS 처리를 끈 상태에서 `?raw` CSS import(import.meta.glob 포함)도 빈 프록시로 바꾸므로
-// node fs로 src 아래 모든 *.module.css를 직접 읽는다.
-/// <reference types="node" />
-// jsdom 환경의 전역 URL은 node fs가 받지 않으므로 경로 문자열로 넘긴다.
-import { globSync, readFileSync } from "node:fs";
+// CSS 모듈은 node fs로 읽는다(`test/cssRules.ts`).
 import { join } from "node:path";
+
+import { declarationValues, parseRules, readCssFiles, type CssRule } from "../test/cssRules";
 
 const SRC_DIR = join(import.meta.dirname, "..");
 
-const files: [string, string][] = globSync("**/*.module.css", { cwd: SRC_DIR })
-  .sort()
-  .map((file) => [file, readFileSync(join(SRC_DIR, file), "utf8")]);
-
-type Rule = { file: string; selector: string; body: string };
-
-// 주석을 지우고 `선택자 { 선언 }` 블록을 평평하게 읽는다(중첩·@규칙은 쓰지 않는다는 전제).
-function parseRules(file: string, css: string): Rule[] {
-  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  return [...plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    file,
-    selector: (m[1] as string).trim(),
-    body: m[2] as string,
-  }));
-}
+const files = readCssFiles(SRC_DIR, "**/*.module.css");
 
 const rules = files.flatMap(([file, css]) => parseRules(file, css));
 
-function declarations(property: string): { rule: Rule; value: string }[] {
-  const pattern = new RegExp(`(?:^|[\\s;{])${property}\\s*:\\s*([^;]+)`, "g");
+function declarations(property: string): { rule: CssRule; value: string }[] {
   return rules.flatMap((rule) =>
-    [...rule.body.matchAll(pattern)].map((m) => ({ rule, value: (m[1] as string).trim() })),
+    declarationValues(rule.body, property).map((value) => ({ rule, value })),
   );
 }
 
@@ -39,8 +22,8 @@ function declarations(property: string): { rule: Rule; value: string }[] {
 // 상태 변형(:disabled, [data-disabled] 등)이 아닌 기본 규칙에 터치 크기가 있어야 한다.
 const TOUCH_CLASS = /\.([A-Za-z]*(?:button|label|option|link))$/i;
 
-function touchRules(): Rule[] {
-  return rules.filter((rule) => rule.selector.split(",").some((s) => TOUCH_CLASS.test(s.trim())));
+function touchRules(): CssRule[] {
+  return rules.filter((rule) => rule.selectors.some((s) => TOUCH_CLASS.test(s)));
 }
 
 // 색을 받는 속성. 값에서 var(--…)를 지운 뒤 남은 낱말이 아래 허용 키워드가 아니면 이름 색(white 등)으로 본다.

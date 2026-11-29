@@ -6,6 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { declaration, parseRules } from "../test/cssRules";
+
 const tokensCss = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
 const badgeCss = readFileSync(join(import.meta.dirname, "../components/Badge.module.css"), "utf8");
 
@@ -57,11 +59,13 @@ function contrast(a: string, b: string): number {
 
 // Badge.module.css에서 `.tone { background: var(--x); color: var(--y); }`를 읽는다.
 function badgePairs(css: string): [string, string, string][] {
-  return [...css.matchAll(/\.(\w+)\s*\{([^}]*)\}/g)].flatMap((m) => {
-    const body = m[2] as string;
-    const fg = /(?:^|[\s;])color:\s*var\(--([\w-]+)\)/.exec(body)?.[1];
-    const bg = /background:\s*var\(--([\w-]+)\)/.exec(body)?.[1];
-    return fg && bg ? [[`badge.${m[1]}`, fg, bg]] : [];
+  const varName = (value: string | null) =>
+    (value && /^var\(--([\w-]+)\)$/.exec(value)?.[1]) || null;
+  return parseRules("Badge.module.css", css).flatMap((rule) => {
+    const name = /^\.(\w+)$/.exec(rule.selector)?.[1];
+    const fg = varName(declaration(rule.body, "color"));
+    const bg = varName(declaration(rule.body, "background"));
+    return name && fg && bg ? [[`badge.${name}`, fg, bg]] : [];
   });
 }
 

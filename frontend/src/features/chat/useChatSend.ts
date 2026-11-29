@@ -376,8 +376,10 @@ function recheck(ctx: SendContext): void {
 // ── 훅 ───────────────────────────────────────────────────────────────────
 
 export function useChatSend(options: ChatSendOptions): ChatSend {
-  const { store, refetchThreads, threadsReady, onCardUpdated } = options;
+  const { store, refetchThreads, threadsReady } = options;
   const scheduleFrame = useLatestCallback(options.scheduleFrame);
+  // 진행 중 턴·복구가 잡아 둔 ctx도 늘 마지막 렌더의 콜백을 부르게 한다
+  const onCardUpdated = useLatestCallback(options.onCardUpdated);
   // 요청 칸·프레임 버퍼는 마운트 때 한 번 만든다
   const [turn] = useState(createActiveSlot);
   const [creation] = useState(createActiveSlot);

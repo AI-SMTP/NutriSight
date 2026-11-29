@@ -3,7 +3,7 @@ import type { ApiErrorKind } from "../../api/provisional";
 /**
  * 화면 ③ 문구(`docs/specs/frontend-doctor-status.md` '라우트와 레이아웃'·'조회 규칙').
  *
- * - "환자를 고르세요"·"환자를 찾을 수 없습니다"·"대화 (준비 중)"·"섭취 부족 위험"·"판정 없음"·출처 두 가지는 참조 문서의 문구다.
+ * - "환자를 고르세요"·"환자를 찾을 수 없습니다"·"섭취 부족 위험"·"판정 없음"·출처 두 가지는 참조 문서의 문구다.
  *   경고 패널은 "영양불량"이라는 말을 쓰지 않는다.
  * - "기록 없음"(값이 `null`)·빈 목록 안내·패널 제목은 구현 중 정한 제안이다.
  * - 섭취 추이의 "발주 없음"(발주가 없는 처방 날)·처방 표시·표 머리글·표와 차트 이름도 제안이다.
@@ -13,7 +13,6 @@ import type { ApiErrorKind } from "../../api/provisional";
 export const DOCTOR_MESSAGES = {
   pickPatient: "환자를 고르세요",
   patientNotFound: "환자를 찾을 수 없습니다",
-  chatPlaceholder: "대화 (준비 중)",
   noRecord: "기록 없음",
   none: "없음",
   noPatients: "환자가 없습니다",

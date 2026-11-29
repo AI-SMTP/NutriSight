@@ -53,7 +53,7 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS10")).toHaveTextContent("경고");
     expect(screen.getByText("환자를 고르세요")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "요약" })).not.toBeInTheDocument();
-    expect(screen.getByText("대화 (준비 중)")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "대화" })).not.toBeInTheDocument();
   });
 
   it("행은 환자별 주소로 가는 링크이고, 고른 환자만 aria-current=page다", async () => {
