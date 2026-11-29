@@ -225,3 +225,24 @@
   border-radius: var(--radius-sm);
   background: var(--color-primary-soft);
 }
+
+/* 추천 항목 확정 */
+.selectLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  cursor: pointer;
+}
+
+.sheetItems {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--color-text);
+  list-style: none;
+}

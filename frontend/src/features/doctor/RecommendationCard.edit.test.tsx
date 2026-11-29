@@ -10,13 +10,7 @@ import { fireEvent } from "@testing-library/dom";
 import { act, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import {
-  confirmRecommendation as confirmInMock,
-  regenerateRecommendation,
-} from "../../mocks/clinical";
 import { NS10_CARD_ID } from "../../mocks/clinicalFixtures";
-import { eventBus } from "../../mocks/eventBus";
-import { mockState } from "../../mocks/state";
 import { doctorEvents, patientLink, publishSystem, renderDoctor } from "../../test/doctorScreen";
 import {
   holdGet,
@@ -32,6 +26,7 @@ import {
   cardButton,
   cardPanel,
   changeFirstItem,
+  confirmElsewhere,
   count,
   editFirstTitle,
   editor,
@@ -48,6 +43,7 @@ import {
   queryEditor,
   queryEditorButton,
   queryPinned,
+  regenerateElsewhere,
   retype,
   saveIntoHeldReload,
   shownCardStamp,
@@ -65,30 +61,6 @@ const V2_AT = "2026-11-27T09:40:00.000000";
 /** 편집기 안에 `text`가 보이는지 */
 function editorHas(text: string | RegExp): boolean {
   return within(editor()).queryByText(text) !== null;
-}
-
-/** 다른 곳의 다시 만들기(모의 상태 + `recommendation.created`) */
-function regenerateElsewhere(): void {
-  act(() => {
-    const outcome = regenerateRecommendation(mockState.get(), "NS10");
-    if (!outcome.ok) throw new Error("다른 곳의 다시 만들기가 실패했다");
-    mockState.update(() => outcome.state);
-    eventBus.publishSystem(doctorEvents.recCreated("NS10"));
-  });
-}
-
-/** 다른 곳의 확정(지금 카드 기준, 모의 상태 + `prescription.confirmed`) */
-function confirmElsewhere(): void {
-  act(() => {
-    const current = latestCard();
-    const outcome = confirmInMock(mockState.get(), current.recommendation_id, {
-      item_ids: current.items.map((i) => i.item_id),
-      expected_updated_at: current.updated_at,
-    });
-    if (!outcome.ok) throw new Error("다른 곳의 확정이 실패했다");
-    mockState.update(() => outcome.state);
-    eventBus.publishSystem(doctorEvents.prescription("NS10"));
-  });
 }
 
 /** 첫 PATCH가 `stale`이 되게 카드를 V1으로 바꿔 두고 저장해 V1이 고정될 때까지 기다린다 */

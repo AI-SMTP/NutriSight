@@ -215,12 +215,15 @@ describe("화면 ③ 추천 카드 편집 저장", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("편집 중에는 확정 버튼이 없다(확정은 편집 중 막힘)", async () => {
+  it("편집 중에는 확정 버튼이 닫힌다(확정은 편집 중 막힘)", async () => {
     const user = userEvent.setup();
     await renderDoctor("/doctor/NS10", "NS10");
+    expect(cardButton("확정")).toBeEnabled();
     await startEdit(user);
 
-    expect(within(cardPanel()).queryByRole("button", { name: "확정" })).toBeNull();
+    expect(cardButton("확정")).toBeDisabled();
+    await user.click(cardButton("확정"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("'수정'은 active 카드에만 있다", async () => {

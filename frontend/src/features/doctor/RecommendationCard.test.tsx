@@ -9,8 +9,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { PrescriptionType } from "../../api/patients";
-import { eventBus } from "../../mocks/eventBus";
-import { regenerateRecommendation, updateCard } from "../../mocks/clinical";
+import { updateCard } from "../../mocks/clinical";
 import { NS10_CARD_ID } from "../../mocks/clinicalFixtures";
 import { errorHandlers } from "../../mocks/errorHandlers";
 import { server } from "../../mocks/server";
@@ -28,6 +27,7 @@ import {
   item,
   itemRows,
   latestCard,
+  regenerateElsewhere,
   renderWithCards,
   shownCard,
   shownCardStamp,
@@ -110,9 +110,9 @@ describe("화면 ③ 추천 카드 표시", () => {
       updatedAt: "2026-11-27T10:05:30.000000",
     });
     expect(cardButton("다시 만들기")).toBeEnabled();
-    // "수정"은 편집 진입(Story 12)으로 보이고, "확정"은 다음 단계에서 붙인다
+    // "수정"은 편집 진입(Story 12), "확정"은 항목 확정(Story 13). 항목이 100개 이하라 전부 골라 둬 열려 있다
     expect(cardButton("수정")).toBeEnabled();
-    expect(within(cardPanel()).queryByRole("button", { name: "확정" })).toBeNull();
+    expect(cardButton("확정")).toBeEnabled();
   });
 
   it("항목 유형 7종을 한국어 이름으로, 추가 주체를 'AI 제안'·'의사' 배지로 보인다", async () => {
@@ -292,12 +292,7 @@ describe("화면 ③ 추천 카드 다시 만들기", () => {
 
     // 2. SSE 재조회로 카드 A, 다른 곳의 다시 만들기와 SSE 재조회로 카드 B
     await waitFor(() => expect(shownCardStamp().id).toBe(cardA.recommendation_id));
-    act(() => {
-      const outcome = regenerateRecommendation(mockState.get(), "NS10");
-      if (!outcome.ok) throw new Error("다른 곳의 다시 만들기가 실패했다");
-      mockState.update(() => outcome.state);
-      eventBus.publishSystem(doctorEvents.recCreated("NS10"));
-    });
+    regenerateElsewhere();
     const cardB = latestCard();
     expect(cardB.recommendation_id).not.toBe(cardA.recommendation_id);
     expect(cardB.updated_at).not.toBe(cardA.updated_at);

@@ -30,6 +30,31 @@ describe("ConfirmSheet", () => {
     expect(dialog).toHaveTextContent("NS03 점심을 전량 거부로 기록합니다");
   });
 
+  it("children을 본문 아래, 버튼 위에 그린다", () => {
+    render(
+      <ConfirmSheet
+        open
+        title="확정"
+        message="본문"
+        confirmLabel="확정"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      >
+        <ul aria-label="더 보일 내용">
+          <li>항목</li>
+        </ul>
+      </ConfirmSheet>,
+    );
+
+    const extra = screen.getByRole("list", { name: "더 보일 내용" });
+    expect(screen.getByText("본문").compareDocumentPosition(extra)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(extra.compareDocumentPosition(screen.getByRole("button", { name: "확정" }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it("닫혀 있으면 아무것도 그리지 않는다", () => {
     renderSheet({ open: false });
 

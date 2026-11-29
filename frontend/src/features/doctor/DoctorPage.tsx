@@ -66,7 +66,14 @@ function PatientPanels({ patientId, screen }: { patientId: string; screen: Docto
       <SummaryCard resource={screen.detail} />
       <IntakeTrend resource={screen.trend} />
       <AlertPanel resource={screen.alert} />
-      <RecommendationPanel patientId={patientId} resource={screen.recommendation} />
+      <RecommendationPanel
+        patientId={patientId}
+        resource={screen.recommendation}
+        refetchAfterConfirm={() => {
+          void screen.prescriptions.refetch();
+          void screen.trend.refetch();
+        }}
+      />
       <PrescriptionHistory resource={screen.prescriptions} />
     </>
   );

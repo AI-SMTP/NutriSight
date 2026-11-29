@@ -132,3 +132,23 @@ export const DRAFT_MESSAGES = {
   dateMissing: "존재하지 않는 날짜입니다",
   dateFormat: "YYYY-MM-DD로 입력하세요",
 } as const;
+
+/**
+ * 추천 항목 확정 문구(스펙 3.6 '확정'·'오류', 계획 Story 13).
+ * - 스펙 문구: "확정", 100개 상한 안내, 확정 409 안내. 404·422·연결 실패는 `RECOMMENDATION_MESSAGES`의 문구를 쓴다.
+ * - 제안 문구: 체크 상자 이름 머리말 "확정 선택", 확인 시트 제목·본문, 시트 항목 목록 이름 "확정할 항목".
+ */
+export const CONFIRM_MESSAGES = {
+  confirm: "확정",
+  limit: "한 번에 100개까지 확정할 수 있습니다",
+  conflict: "카드가 바뀌어 확정하지 못했습니다. 최신 카드를 확인하세요.",
+  selectPrefix: "확정 선택",
+  sheetTitle: "선택한 항목을 확정할까요?",
+  sheetMessage: "아래 항목으로 처방을 확정합니다. 확정하면 이 추천 카드는 닫힙니다.",
+  sheetItems: "확정할 항목",
+} as const;
+
+/** 확정 실패 안내(스펙 3.6 오류 표). 409(`stale`·`not_editable`)는 확정 409 안내, 그 밖은 쓰기 공통 안내 */
+export function confirmErrorMessage(kind: ApiErrorKind): string {
+  return kind === "conflict" ? CONFIRM_MESSAGES.conflict : writeErrorMessage(kind);
+}

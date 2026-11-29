@@ -3,7 +3,7 @@
  * 패널마다 따로 불러오고 따로 실패한다(스펙 3.4 규칙 3). 404 안내는 기본이 "환자를 찾을 수 없습니다"다.
  * 배치·제목은 화면 ①②와 같은 `MealScreen.module.css`의 `.panel`·`.panelTitle`을 쓰고, 테두리·배경만 더한다.
  */
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 
 import mealStyles from "../shared/MealScreen.module.css";
 import { ResourcePanel, type ResourcePanelState } from "../shared/ResourcePanel";
@@ -17,6 +17,11 @@ export interface DoctorPanelProps<T> {
   notFoundMessage?: string;
   /** 조회 상태와 관계없이 패널 끝에 보일 내용(쓰기 오류 안내 등) */
   footer?: ReactNode;
+  /**
+   * 제목(`h2`, `tabIndex={-1}`) 참조. 패널 안에서 포커스를 받던 요소가 사라질 때 대신 포커스를 받는다
+   * (화면 ①②의 `UploadPanelFrame` 관례)
+   */
+  titleRef?: Ref<HTMLHeadingElement>;
   children: (data: T) => ReactNode;
 }
 
@@ -35,12 +40,13 @@ export function DoctorPanel<T>({
   resource,
   notFoundMessage = DOCTOR_MESSAGES.patientNotFound,
   footer,
+  titleRef,
   children,
 }: DoctorPanelProps<T>) {
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className={`${mealStyles.panel} ${styles.panel}`}>
-      <h2 id={titleId} className={mealStyles.panelTitle}>
+      <h2 ref={titleRef} id={titleId} className={mealStyles.panelTitle} tabIndex={-1}>
         {title}
       </h2>
       <ResourcePanel resource={resource} notFoundMessage={notFoundMessage}>

@@ -4,16 +4,21 @@
 // - 편집기는 카드 패널 안의 이름 있는 form("카드 편집")이다. 항목은 묶음(group) "항목 N"으로 찾는다.
 // - PATCH 본문 기록은 `heldRequests.ts`의 `recordBodies("patch", PATCH_PATH)`를 쓴다(`recordApiRequests`와 같은
 //   핸들러 순서 전제: 다른 `server.use(...)`를 모두 부른 뒤 마지막에 부른다).
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 
 import type { Recommendation, RecommendationItem } from "../api/patients";
-import { updateCard } from "../mocks/clinical";
+import {
+  confirmRecommendation as confirmInMock,
+  regenerateRecommendation,
+  updateCard,
+} from "../mocks/clinical";
 import { NS10_CARD_ID } from "../mocks/clinicalFixtures";
 import { currentRecommendation } from "../mocks/clinicalQueries";
 import type { PatchBody } from "../mocks/clinicalValidation";
+import { eventBus } from "../mocks/eventBus";
 import { mockState } from "../mocks/state";
-import { region, renderDoctor } from "./doctorScreen";
+import { doctorEvents, region, renderDoctor } from "./doctorScreen";
 import { holdGet } from "./heldRequests";
 
 export type { PatchBody };
@@ -123,6 +128,30 @@ export function changeLatestCard(patch: Partial<Recommendation>): Recommendation
 export function changeFirstItem(updatedAt: string, title: string): Recommendation {
   const [first, ...rest] = latestCard().items;
   return changeLatestCard({ updated_at: updatedAt, items: [{ ...first!, title }, ...rest] });
+}
+
+/** 다른 곳의 다시 만들기(모의 상태 + `recommendation.created`) */
+export function regenerateElsewhere(): void {
+  act(() => {
+    const outcome = regenerateRecommendation(mockState.get(), "NS10");
+    if (!outcome.ok) throw new Error("다른 곳의 다시 만들기가 실패했다");
+    mockState.update(() => outcome.state);
+    eventBus.publishSystem(doctorEvents.recCreated("NS10"));
+  });
+}
+
+/** 다른 곳의 확정(지금 카드 전체, 모의 상태 + `prescription.confirmed`) */
+export function confirmElsewhere(): void {
+  act(() => {
+    const current = latestCard();
+    const outcome = confirmInMock(mockState.get(), current.recommendation_id, {
+      item_ids: current.items.map((i) => i.item_id),
+      expected_updated_at: current.updated_at,
+    });
+    if (!outcome.ok) throw new Error("다른 곳의 확정이 실패했다");
+    mockState.update(() => outcome.state);
+    eventBus.publishSystem(doctorEvents.prescription("NS10"));
+  });
 }
 
 // ── 편집기 ────────────────────────────────────────────────────────────────

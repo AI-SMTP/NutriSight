@@ -1,6 +1,6 @@
 /**
  * 환자별 추천 카드 패널(스펙 3.6). `PatientPanels`(키 = 환자 ID) 안에 있어 환자를 바꾸면 다시 마운트된다.
- * 편집 상태(`useCardEditor`)와 이후 단계의 확정 상태도 이 패널이 보유한다.
+ * 편집 상태(`useCardEditor`)와 확정 상태(`useConfirmItems`)를 이 패널이 보유한다.
  *
  * 편집:
  * - 편집기는 카드 표시 분기(`null`·`failed`·`active`)·조회 상태와 따로 패널 끝에 그린다. 그래서 카드가 다시
@@ -16,6 +16,16 @@
  * - 실패하면 오류 표의 안내(`writeErrorMessage`)를 보이고 카드를 다시 읽는다. 자동 재전송은 없다. 응답을 못 받았어도 서버가 커밋했을 수
  *   있으므로 다시 읽은 카드가 결과를 보인다.
  * - 요청 중 환자를 바꾸거나 화면을 떠나면 `useSubmission`이 응답을 버린다.
+ *
+ * 확정:
+ * - 확인 시트(확정 묶음)는 카드 표시 분기와 따로 그린다. 카드가 바뀌거나 사라져도 시트는 열 때 묶음을 그대로 보인다.
+ * - 201이면 카드와 함께 처방 이력·섭취 추이(`refetchAfterConfirm`)를 SSE와 관계없이 직접 다시 읽는다.
+ * - 카드 조작 잠금은 패널 모드 하나(`panelMode`)와 잠금 표(`cardLocks`, `panelLocks.ts`) 한 곳에서 정한다.
+ *   시트 열림·요청 중 전체 잠금, 편집 중 수정·확정·체크 상자 잠금, 재조회 중 확정·체크 상자 잠금이다.
+ * - 확정 실패 안내는 시트가 열려 있으면 시트 안에, 닫혀 있으면 패널 끝에 보인다. 다시 만들기 시트를 열거나
+ *   편집을 시작하면 지운다.
+ * - 카드가 사라져 포커스가 있던 패널 안 요소가 빠지면 패널 제목으로 포커스를 옮긴다(`useCardFocusFallback`).
+ *   확정 시트가 닫힐 때 "확정"이 포커스를 받지 못해도 같은 제목으로 간다.
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -28,18 +38,24 @@ import type { Resource } from "../shared/useResource";
 import { DoctorPanel } from "./DoctorPanel";
 import styles from "./DoctorPage.module.css";
 import { CardEditor } from "./CardEditor";
+import { ConfirmItemsSheet } from "./ConfirmItems";
 import {
   EDIT_MESSAGES as E,
   PANEL_TITLES,
   RECOMMENDATION_MESSAGES as M,
   writeErrorMessage,
 } from "./messages";
+import { cardLocks, panelMode } from "./panelLocks";
 import { RecommendationCard, type RegenerateKind } from "./RecommendationCard";
+import { useCardFocusFallback } from "./useCardFocusFallback";
 import { useCardEditor, type CardEditor as CardEditorState } from "./useCardEditor";
+import { useConfirmItems } from "./useConfirmItems";
 
 export interface RecommendationPanelProps {
   patientId: string;
   resource: Resource<Recommendation | null>;
+  /** 확정 201 뒤 처방 이력·섭취 추이를 다시 읽는다 */
+  refetchAfterConfirm: () => void;
 }
 
 const SHEETS: Readonly<Record<RegenerateKind, { title: string; message: string; label: string }>> =
@@ -72,16 +88,19 @@ function useReturnFocus(editing: boolean) {
 
 interface PanelFooterProps {
   regenerateError: ApiErrorKind | null;
+  /** 시트가 닫혀 있을 때 보일 확정 실패 안내 */
+  confirmError: string | null;
   editor: CardEditorState;
   onEditorClose: (hadFocus: boolean) => void;
 }
 
 /** 패널 끝: 다시 만들기 오류, 편집 중 다시 만들기 안내, 편집기(카드 표시 분기와 따로 그린다) */
-function PanelFooter({ regenerateError, editor, onEditorClose }: PanelFooterProps) {
+function PanelFooter({ regenerateError, confirmError, editor, onEditorClose }: PanelFooterProps) {
   const { session } = editor;
   return (
     <>
       <ErrorAlert message={regenerateError === null ? null : writeErrorMessage(regenerateError)} />
+      <ErrorAlert message={confirmError} />
       {session?.cancelFirst && (
         <p role="status" className={styles.itemMeta}>
           {E.cancelEditFirst}
@@ -116,16 +135,48 @@ function useRegenerateSheet(patientId: string, refetch: () => Promise<unknown>) 
   return { submission, sheet, open, close: () => setSheet(null), confirm };
 }
 
-export function RecommendationPanel({ patientId, resource }: RecommendationPanelProps) {
+/** 패널의 상태 훅 묶음, 잠금(모드 한 번 도출), 조작 연결 */
+function usePanelState({ patientId, resource, refetchAfterConfirm }: RecommendationPanelProps) {
   const regen = useRegenerateSheet(patientId, resource.refetch);
   const editor = useCardEditor(resource.refetch);
+  const confirm = useConfirmItems({ refetchCard: resource.refetch, refetchAfterConfirm });
   const editing = editor.session !== null;
-  const focus = useReturnFocus(editing);
+  const mode = panelMode({
+    busy: regen.submission.busy || confirm.busy,
+    sheetOpen: regen.sheet !== null || confirm.bundle !== null,
+    editing,
+    reloading: confirm.reloading,
+  });
+  const onRegenerate = (kind: RegenerateKind) => {
+    if (editing) return editor.noteCancelFirst();
+    confirm.clearError();
+    regen.open(kind);
+  };
+  const onEdit = (card: Recommendation) => {
+    confirm.clearError();
+    editor.start(card);
+  };
+  return {
+    regen,
+    editor,
+    confirm,
+    locks: cardLocks(mode),
+    focus: useReturnFocus(editing),
+    titleRef: useCardFocusFallback(),
+    onRegenerate,
+    onEdit,
+  };
+}
+
+export function RecommendationPanel(props: RecommendationPanelProps) {
+  const { regen, editor, confirm, locks, focus, titleRef, onRegenerate, onEdit } =
+    usePanelState(props);
   // 닫혀 있을 때 문구는 쓰이지 않는다
   const copy = SHEETS[regen.sheet ?? "create"];
   const footer = (
     <PanelFooter
       regenerateError={regen.submission.error}
+      confirmError={confirm.bundle === null ? confirm.error : null}
       editor={editor}
       onEditorClose={focus.onClose}
     />
@@ -133,15 +184,20 @@ export function RecommendationPanel({ patientId, resource }: RecommendationPanel
 
   return (
     <>
-      <DoctorPanel title={PANEL_TITLES.recommendation} resource={resource} footer={footer}>
+      <DoctorPanel
+        title={PANEL_TITLES.recommendation}
+        resource={props.resource}
+        footer={footer}
+        titleRef={titleRef}
+      >
         {(card) => (
           <RecommendationCard
             card={card}
-            disabled={regen.submission.busy}
-            editing={editing}
+            locks={locks}
             editButtonRef={focus.buttonRef}
-            onEdit={editor.start}
-            onRegenerate={(kind) => (editing ? editor.noteCancelFirst() : regen.open(kind))}
+            confirm={confirm.controlsFor}
+            onEdit={onEdit}
+            onRegenerate={onRegenerate}
           />
         )}
       </DoctorPanel>
@@ -154,6 +210,7 @@ export function RecommendationPanel({ patientId, resource }: RecommendationPanel
         onCancel={regen.close}
         busy={regen.submission.busy}
       />
+      <ConfirmItemsSheet confirm={confirm} fallbackFocusRef={titleRef} />
     </>
   );
 }
