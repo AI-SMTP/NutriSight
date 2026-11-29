@@ -78,7 +78,7 @@ def register(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Any], str, 
     """`wiring` 등록부에 테스트용 구현을 이름으로 넣는다(테스트 끝에 자동 복원)."""
 
     def _register(registry: dict[str, Any], name: str, instance: object) -> None:
-        monkeypatch.setitem(registry, name, lambda settings: instance)
+        monkeypatch.setitem(registry, name, lambda *_args: instance)
 
     return _register
 

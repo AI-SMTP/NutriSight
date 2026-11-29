@@ -37,8 +37,11 @@ CONTRACTS: tuple[tuple[str, str, str], ...] = (
     ("recommender", "recommendation_generator", "RECOMMENDATION_GENERATORS"),
 )
 CONTRACT_IDS = [setting for setting, *_ in CONTRACTS]
-# 생성 함수가 `(settings)`만 받는 등록부. `PATIENT_DATA_PORTS`는 `(settings, runtime)`을 받는다.
-SETTINGS_ONLY_CONTRACTS = tuple(c for c in CONTRACTS if c[2] != "PATIENT_DATA_PORTS")
+# 생성 함수가 `(settings)`만 받는 등록부. `PATIENT_DATA_PORTS`는 `(settings, runtime)`,
+# `RECOMMENDATION_GENERATORS`는 `(settings, inputs)`를 받는다.
+SETTINGS_ONLY_CONTRACTS = tuple(
+    c for c in CONTRACTS if c[2] not in {"PATIENT_DATA_PORTS", "RECOMMENDATION_GENERATORS"}
+)
 
 
 def test_default_settings_put_default_implementations_on_app_state(
@@ -229,11 +232,35 @@ def test_generator_alternative_is_used_by_recommendation_deps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     alternative = FakeRecommendationGenerator(fail=True)
-    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, "alt", lambda settings: alternative)
+    monkeypatch.setitem(
+        wiring.RECOMMENDATION_GENERATORS, "alt", lambda settings, inputs: alternative
+    )
 
     app = create_app(Settings(_env_file=None, recommender="alt"))
 
     assert app.state.recommendation_deps.generator is alternative
+
+
+def test_registered_generator_alternative_receives_app_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    alternative = FakeRecommendationGenerator()
+    received: list[tuple[Settings, wiring.GeneratorInputs]] = []
+
+    def factory(settings: Settings, inputs: wiring.GeneratorInputs) -> FakeRecommendationGenerator:
+        received.append((settings, inputs))
+        return alternative
+
+    monkeypatch.setitem(wiring.RECOMMENDATION_GENERATORS, "alt", factory)
+    settings = Settings(_env_file=None, recommender="alt")
+
+    app = create_app(settings)
+
+    assert app.state.recommendation_generator is alternative
+    [(got_settings, got_inputs)] = received
+    assert got_settings == settings
+    assert got_inputs.patient_data is app.state.patient_data
+    assert got_inputs.guideline_search is app.state.guideline_search
 
 
 @pytest.mark.parametrize("setting", [*CONTRACT_IDS, "agent"])

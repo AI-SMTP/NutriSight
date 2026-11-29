@@ -1,12 +1,17 @@
 """설정 이름으로 다섯 계약의 구현과 대화 에이전트의 채팅 모델을 만드는 등록부.
 
 계약마다 `이름 → 생성 함수(Settings)` 등록부가 있고, `Settings`의 해당 값으로 구현을 고른다.
-`PATIENT_DATA_PORTS`만 생성 함수가 `(Settings, AppRuntime)`을 받는다. `create_app`이 만든 런타임
-(버스·태스크·쓰기 실행기·시계)을 포트와 추천 의존성이 함께 쓰게 하기 위해서다(스펙 3.8 등록 경로).
+두 등록부는 생성 함수가 인자를 더 받는다.
+
+- `PATIENT_DATA_PORTS`: `(Settings, AppRuntime)`. `create_app`이 만든 런타임(버스·태스크·쓰기
+  실행기·시계)을 포트와 추천 의존성이 함께 쓰게 하기 위해서다(스펙 3.8 등록 경로).
+- `RECOMMENDATION_GENERATORS`: `(Settings, GeneratorInputs)`. 앱이 쓰는 환자 데이터 포트와 근거
+  검색 인스턴스를 생성기가 그대로 받아 쓰게 하기 위해서다.
 
 병행 트랙이 실제 구현을 추가하는 방법:
 
-1. 이 모듈에 `def _build_xxx(settings: Settings) -> <계약>` 생성 함수를 만들고, 구현 모듈은
+1. 이 모듈에 `def _build_xxx(settings: Settings) -> <계약>` 생성 함수를 만들고(위 두 등록부는
+   두 인자 형태, 예: `def _build_xxx(settings: Settings, inputs: GeneratorInputs)`), 구현 모듈은
    함수 안에서 import한다. 그 이름이 선택됐을 때만 SDK·색인을 읽게 해, 다른 구현으로 띄우거나
    테스트를 수집할 때 무거운 의존성이 로드되거나 미설치로 import가 깨지지 않게 한다.
 
@@ -243,8 +248,20 @@ PATIENT_DATA_PORTS: dict[str, Callable[[Settings, AppRuntime], PatientDataPort]]
     "sqlite": _build_sqlite_patient_data,
     "fake": lambda settings, runtime: FakePatientData(),
 }
-RECOMMENDATION_GENERATORS: dict[str, Callable[[Settings], RecommendationGenerator]] = {
-    "fake": lambda settings: FakeRecommendationGenerator(),
+
+
+@dataclass(frozen=True)
+class GeneratorInputs:
+    """추천 생성기 생성 함수에 넘기는, 앱이 쓰는 두 구현의 인스턴스."""
+
+    patient_data: PatientDataPort
+    guideline_search: GuidelineSearch
+
+
+RECOMMENDATION_GENERATORS: dict[
+    str, Callable[[Settings, GeneratorInputs], RecommendationGenerator]
+] = {
+    "fake": lambda settings, inputs: FakeRecommendationGenerator(),
 }
 
 
@@ -331,14 +348,21 @@ def build_nutrition_engine(settings: Settings) -> NutritionEngine:
 def build_components(settings: Settings, runtime: AppRuntime) -> Components:
     """설정값으로 다섯 구현과 채팅 모델을 만든다. 등록되지 않은 이름이면 `ConfigError`를 던진다.
 
-    환자 데이터 포트에는 `runtime`을 넘긴다. 구현을 만들 때 DB 파일을 열지 않는다.
+    환자 데이터 포트에는 `runtime`을 넘기고, 추천 생성기에는 같은 포트·근거 검색 인스턴스를
+    `GeneratorInputs`로 넘긴다. 구현을 만들 때 DB 파일을 열지 않는다.
     """
     port_factory = _lookup(PATIENT_DATA_PORTS, "patient_data", settings)
+    generator_factory = _lookup(RECOMMENDATION_GENERATORS, "recommender", settings)
+    intake_estimator = _build(INTAKE_ESTIMATORS, "intake_adapter", settings)
+    nutrition_engine = build_nutrition_engine(settings)
+    guideline_search = _build(GUIDELINE_SEARCHES, "guideline_search", settings)
+    patient_data = port_factory(settings, runtime)
+    inputs = GeneratorInputs(patient_data=patient_data, guideline_search=guideline_search)
     return Components(
-        intake_estimator=_build(INTAKE_ESTIMATORS, "intake_adapter", settings),
-        nutrition_engine=build_nutrition_engine(settings),
-        guideline_search=_build(GUIDELINE_SEARCHES, "guideline_search", settings),
-        patient_data=port_factory(settings, runtime),
-        recommendation_generator=_build(RECOMMENDATION_GENERATORS, "recommender", settings),
+        intake_estimator=intake_estimator,
+        nutrition_engine=nutrition_engine,
+        guideline_search=guideline_search,
+        patient_data=patient_data,
+        recommendation_generator=generator_factory(settings, inputs),
         agent_model=_build(AGENT_MODELS, "agent", settings),
     )
