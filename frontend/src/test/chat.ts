@@ -36,6 +36,11 @@ export function assistantMessage(text: string): ThreadMessage {
 }
 
 /** `GET /api/threads/{id}/messages` 응답 */
-export function threadMessages(messages: ThreadMessage[], running = false): ThreadMessages {
-  return { thread_id: "th_1", patient_id: "P001", running, messages };
+export function threadMessages(
+  messages: readonly ThreadMessage[],
+  running = false,
+  threadId = "th_1",
+  patientId = "P001",
+): ThreadMessages {
+  return { thread_id: threadId, patient_id: patientId, running, messages: [...messages] };
 }

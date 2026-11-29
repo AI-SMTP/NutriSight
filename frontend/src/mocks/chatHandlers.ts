@@ -75,7 +75,7 @@ export function mockChatTokenDelayMs(): number {
 // ── 응답 스트림 ───────────────────────────────────────────────────────────
 
 /** 턴 실행기가 이벤트를 보내는 곳. 끊긴 뒤의 호출은 아무 일도 하지 않는다 */
-interface EventSink {
+export interface EventSink {
   send(event: ChatEvent): void;
   /** 본문을 닫는다(종료 이벤트 뒤 또는 끊김 시나리오) */
   close(): void;
@@ -83,12 +83,13 @@ interface EventSink {
   detach(): void;
 }
 
-function frameOf(event: ChatEvent): string {
+/** 이벤트 하나의 SSE 프레임 */
+export function frameOf(event: ChatEvent): string {
   return `event: ${event.name}\r\ndata: ${JSON.stringify(event.data)}\r\n\r\n`;
 }
 
 /** 주석 한 줄을 먼저 넣은 SSE 본문과 그 본문에 쓰는 곳을 만든다 */
-function openEventStream(): {
+export function openEventStream(): {
   readonly body: ReadableStream<Uint8Array>;
   readonly sink: EventSink;
 } {

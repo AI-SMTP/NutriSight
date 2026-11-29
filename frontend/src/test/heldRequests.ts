@@ -1,7 +1,7 @@
 // 조회·쓰기 경합 테스트 도우미. GET(`holdMealRequests`·`holdGet`)·PATCH(`holdPatch`)를 붙잡아 두고 테스트가 정한
 // 순서·결과로 하나씩 끝낸다. 끝낼 때 결과를 주지 않으면 기본 핸들러(그 시점의 모의 상태)로 넘긴다.
 // 쓰기는 해제 시점에 커밋하는 `holdPost`와, 커밋은 먼저 하고 응답 전달만 늦추는 `holdResponse`가 있다.
-// 함께 `/api/` 요청 기록(메서드·경로, `recordApiRequests`)과 요청 본문 기록(`recordBodies`)을 남기고,
+// 함께 `/api/` 요청 기록(메서드·경로, `recordApiRequests`·`recordRequests`)과 요청 본문 기록(`recordBodies`)을 남기고,
 // 다음 모의 응답의 상태 코드(`nextStatus`)를 기다린다.
 //
 // 핸들러 순서 전제: `server.use`는 새 핸들러를 앞에 붙인다. 두 도우미는 결과를 주지 않으면 다음 핸들러로
@@ -93,6 +93,24 @@ export function recordApiRequests(): { requests: readonly string[] } {
       return undefined;
     }),
   );
+  return { requests };
+}
+
+/**
+ * 이후 `/api/` 요청을 `"GET /api/threads/thr_a/messages"` 형태로 도착 순서대로 기록한다. 핸들러가 아니라 서버
+ * 이벤트(`request:start`)로 기록하므로 `recordApiRequests`와 달리 다른 `server.use(...)`와의 호출 순서와 상관없다.
+ * 테스트가 끝나면 구독을 푼다.
+ */
+export function recordRequests(): { readonly requests: readonly string[] } {
+  const requests: string[] = [];
+  const listener = ({ request }: { request: Request }) => {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/")) requests.push(`${request.method} ${path}`);
+  };
+  server.events.on("request:start", listener);
+  onTestFinished(() => {
+    server.events.removeListener("request:start", listener);
+  });
   return { requests };
 }
 
