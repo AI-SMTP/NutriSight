@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,7 +19,6 @@ from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage
 from langgraph.errors import GraphRecursionError
 
-from app import wiring
 from app.recommender.agent.card_schema import CardOutput, DraftItem, EvidenceIn
 from app.recommender.agent.graph import (
     CARD_SYSTEM_PROMPT,
@@ -191,8 +189,3 @@ async def test_card_agent_stops_at_recursion_limit() -> None:
         with pytest.raises(GraphRecursionError, match=f"Recursion limit of {RECURSION_LIMIT} "):
             await agent.ainvoke({"messages": [HumanMessage(CARD_REQUEST)]})
     assert len(mock.raw) == RECURSION_LIMIT // 2
-
-
-def test_card_agent_is_not_registered_in_wiring() -> None:
-    # 이 토픽에서 카드 그래프는 G7 테스트와 확인 스크립트만 쓴다(스펙 3.5).
-    assert "build_card_agent" not in Path(wiring.__file__).read_text(encoding="utf-8")

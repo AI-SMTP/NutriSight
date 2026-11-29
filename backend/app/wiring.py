@@ -25,7 +25,7 @@
 
 외부 SDK·파일 읽기가 없는 순수 모듈(Fake 구현, 기본 판단 알고리즘인 규칙 기반 `rule`)은 1번의
 예외로 모듈 상단에서 import한다. 기본 환자 데이터 포트 `sqlite`는 1번 규칙대로 함수 안에서
-import한다. 채팅 모델의 두 생성 함수도 함수 안에서 import한다. `real`의
+import한다. 채팅 모델의 두 생성 함수와 실제 추천 생성기 `real`도 함수 안에서 import한다. `real`의
 langchain_anthropic·Anthropic SDK를 기본 경로에서 빼려고서다. 기본 `fake`도 `FakeChatModel`을
 만들 때 langchain_core는 불러온다.
 
@@ -37,6 +37,10 @@ langchain_anthropic·Anthropic SDK를 기본 경로에서 빼려고서다. 기�
 | `PATIENT_DATA_PORTS` | `PATIENT_DATA` | `patient_data` |
 | `RECOMMENDATION_GENERATORS` | `RECOMMENDER` | `recommendation_generator` |
 | `AGENT_MODELS` | `AGENT` | 없음 (`Components.agent_model`, 대화 의존성이 쓴다) |
+
+`RECOMMENDER`는 `fake`(기본)와 `real`을 등록한다. `real`은 `AGENT` 값과 무관하게 `AGENT_*` 설정으로
+실제 `ChatAnthropic`을 따로 만들어 카드 그래프 생성기(`AgentRecommendationGenerator`)를 만든다.
+`ANTHROPIC_API_KEY`가 없으면 `RECOMMENDER=real`을 가리키는 `ConfigError`를 낸다.
 
 테스트는 `monkeypatch.setitem(wiring.<등록부>, "alt", factory)`로 등록해 자동 복원한다.
 """
@@ -258,10 +262,26 @@ class GeneratorInputs:
     guideline_search: GuidelineSearch
 
 
+def _build_agent_generator(settings: Settings, inputs: GeneratorInputs) -> RecommendationGenerator:
+    """카드 그래프 생성기. 모델은 대화 모델과 공유하지 않고 따로 만든다(모듈 docstring).
+
+    `_build_real_agent_model`은 호출 시점에 모듈 전역 이름으로 찾는다. 수동 확인 스크립트가 그
+    이름을 감싸 측정 콜백을 붙인다.
+    """
+    from app.recommender.agent_generator import AgentRecommendationGenerator
+
+    return AgentRecommendationGenerator(
+        model=_build_real_agent_model(settings, "RECOMMENDER=real"),
+        patient_data=inputs.patient_data,
+        guideline_search=inputs.guideline_search,
+    )
+
+
 RECOMMENDATION_GENERATORS: dict[
     str, Callable[[Settings, GeneratorInputs], RecommendationGenerator]
 ] = {
     "fake": lambda settings, inputs: FakeRecommendationGenerator(),
+    "real": _build_agent_generator,
 }
 
 
@@ -272,8 +292,11 @@ def _build_fake_agent_model(settings: Settings) -> BaseChatModel:
     return FakeChatModel(token_delay_s=settings.fake_agent_token_delay_s)
 
 
-def _build_real_agent_model(settings: Settings) -> BaseChatModel:
+def _build_real_agent_model(settings: Settings, setting_label: str = "AGENT=real") -> BaseChatModel:
     """`AGENT_MODEL`의 `ChatAnthropic`을 만든다. 키가 없거나 비면 `ConfigError`.
+
+    `setting_label`은 키 누락 오류 메시지가 가리킬 설정이다(`<setting_label> requires
+    ANTHROPIC_API_KEY`).
 
     `thinking`은 직접 지정하지 않으며 라이브러리가 adaptive thinking을 넣는다. 끄거나 예산을 주면
     API가 400을 낸다. effort는 `output_config.effort`로 실린다.
@@ -284,7 +307,7 @@ def _build_real_agent_model(settings: Settings) -> BaseChatModel:
     스트리밍에서는 조각 사이 무응답 상한이며 요청 전체 상한이 아니다. 실제 상한은 대화 한 턴의
     시간 제한이다. 생성만으로는 네트워크를 쓰지 않는다.
     """
-    api_key = _require_anthropic_key(settings, "AGENT=real")
+    api_key = _require_anthropic_key(settings, setting_label)
 
     from langchain_anthropic import ChatAnthropic
 
