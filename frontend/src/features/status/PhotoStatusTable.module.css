@@ -48,13 +48,37 @@
   color: var(--color-text-muted);
 }
 
+/* 단계 점 진행: 8px 상자에 --radius-sm(8px)을 줘 원형 점을 만든다 */
+.stageItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stageItem::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-line-strong);
+}
+
 .stageItem[data-state="done"] {
   color: var(--color-text);
+}
+
+.stageItem[data-state="done"]::before {
+  background: var(--color-primary);
 }
 
 .stageItem[data-state="current"] {
   color: var(--color-primary-strong);
   font-weight: 700;
+}
+
+.stageItem[data-state="current"]::before {
+  background: var(--color-accent);
 }
 
 .error {
