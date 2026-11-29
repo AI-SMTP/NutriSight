@@ -52,7 +52,7 @@ export const PANEL_TITLES = {
  * 추천 카드 문구(참조 문서 '추천 카드 조작').
  * - 참조 문서의 문구: 카드 없음·생성 실패 안내, "추천 만들기"·"다시 만들기", 다시 만들기 확인 시트 본문, 오류 안내 4종.
  * - 제안 문구: 확인 시트 제목·확인 버튼, 카드가 없을 때 "추천 만들기" 시트 본문, 항목의 "기간 N일"·"재평가일"·
- *   "근거" 머리말, "마지막 수정" 머리말, 항목·주의 문구 목록 이름.
+ *   "근거" 머리말, "마지막 수정" 머리말, 항목·주의 문구 목록 이름, 주의 문구 카드 제목 "확인할 점".
  */
 export const RECOMMENDATION_MESSAGES = {
   noCard: "추천 카드가 없습니다",
@@ -65,6 +65,8 @@ export const RECOMMENDATION_MESSAGES = {
   createSheetMessage: "새 추천 카드를 만듭니다",
   itemList: "추천 항목",
   cautionList: "주의 문구",
+  /** 주의 문구 카드 제목(최종안 Notion, 제안). 목록 이름 `cautionList`와 따로 둔다 */
+  cautionTitle: "확인할 점",
   durationPrefix: "기간",
   reviewDatePrefix: "재평가일",
   evidencePrefix: "근거",

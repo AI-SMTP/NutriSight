@@ -123,10 +123,29 @@ describe("화면 ③ 추천 카드 표시", () => {
 
     const rows = itemRows();
     expect(rows).toHaveLength(7);
-    TYPE_NAMES.forEach(([, name], i) => {
-      expect(within(rows[i]!).getByText(name)).toBeInTheDocument();
+    TYPE_NAMES.forEach(([type, name], i) => {
+      const chip = within(rows[i]!).getByText(name);
+      expect(chip).toHaveAttribute("data-type", type);
+      expect(chip.style.background).toBe(`var(--color-type-${type.replaceAll("_", "-")})`);
       expect(within(rows[i]!).getByText(i % 2 === 0 ? "AI 제안" : "의사")).toBeInTheDocument();
     });
+  });
+
+  it("주의 문구가 있으면 '확인할 점' 제목을 목록과 함께 보인다", async () => {
+    await renderWithCards([card({ cautions: ["체중 기록이 오래됐습니다."] })]);
+
+    expect(within(cardPanel()).getByText("확인할 점")).toBeInTheDocument();
+    expect(within(cardPanel()).getByRole("list", { name: "주의 문구" })).toHaveTextContent(
+      "체중 기록이 오래됐습니다.",
+    );
+  });
+
+  it("주의 문구가 없으면 '확인할 점' 제목을 보이지 않는다", async () => {
+    await renderWithCards([card({ cautions: [] })]);
+
+    expect(within(cardPanel()).getByRole("list", { name: "추천 항목" })).toBeInTheDocument();
+    expect(within(cardPanel()).queryByText("확인할 점")).toBeNull();
+    expect(within(cardPanel()).queryByRole("list", { name: "주의 문구" })).toBeNull();
   });
 
   it("마지막 수정 주체 3종(agent·doctor·chat)을 'AI 제안'·'의사'·'대화'로 보인다", async () => {

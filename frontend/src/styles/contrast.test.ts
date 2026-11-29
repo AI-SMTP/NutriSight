@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { PRESCRIPTION_TYPE_TINTS } from "../features/doctor/labels";
 import { declaration, parseRules } from "../test/cssRules";
 
 const tokensCss = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
@@ -88,6 +89,7 @@ const PAIRS: [string, string, string][] = [
   ["위험 글자 / 위험 배경", "color-danger", "color-danger-soft"],
   ["보조 글자 / 보조 배경", "color-accent", "color-accent-soft"],
   ["주의 글자 / 주의 배경", "color-alert-caution", "color-alert-caution-bg"],
+  ["확인할 점 글자 / 주의 배경", "color-text", "color-alert-caution-bg"],
   // 대화 패널(③): 질문·답변 말풍선, 말풍선 밖의 도구 줄·오류 문장
   ["대화 질문 글자 / 질문 말풍선", "color-chat-question-text", "color-chat-question-bg"],
   ["대화 답변 글자 / 답변 말풍선", "color-chat-answer-text", "color-chat-answer-bg"],
@@ -157,5 +159,19 @@ describe("색 대비", () => {
 
   it.each(PAIRS)("%s 대비가 4.5:1 이상이다", (_name, fg, bg) => {
     expect(contrast(hexOf(fg), hexOf(bg))).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+});
+
+// 추천 카드 처방 유형 칩(③): 7종 모두 글자는 `--color-text`, 바탕은 유형별 칩 토큰이다.
+describe("처방 유형 칩", () => {
+  const tints = Object.entries(PRESCRIPTION_TYPE_TINTS);
+
+  it("처방 유형 7종 모두 칩 토큰이 있다", () => {
+    expect(tints).toHaveLength(7);
+    tints.forEach(([, token]) => expect(hexOf(token)).toMatch(/^#[0-9a-f]{6}$/));
+  });
+
+  it.each(tints)("%s 칩(color-text / %s) 대비가 4.5:1 이상이다", (_type, token) => {
+    expect(contrast(hexOf("color-text"), hexOf(token))).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
 });

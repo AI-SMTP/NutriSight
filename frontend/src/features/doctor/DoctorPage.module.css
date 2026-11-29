@@ -142,14 +142,33 @@
   color: var(--color-text-muted);
 }
 
+/* 처방 유형 칩: 바탕은 유형별 `--color-type-*`(인라인 style), 글자는 7종 모두 본문색 */
+.typeChip {
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+}
+
+/* "확인할 점" 노란 메모 카드: 제목 + 주의 문구 목록 */
+.cautionCard {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-alert-caution-bg);
+  color: var(--color-text);
+}
+
+.cautionTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
 .cautions {
   display: grid;
   gap: 4px;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-soft);
-  color: var(--color-text);
+  padding: 0;
   list-style: none;
 }
 
