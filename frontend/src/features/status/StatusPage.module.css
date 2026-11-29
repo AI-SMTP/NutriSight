@@ -3,3 +3,30 @@
   font-size: 18px;
   color: var(--color-text);
 }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+
+.dateLabel {
+  display: grid;
+  gap: 4px;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+}
+
+.dateInput {
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 8px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
