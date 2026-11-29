@@ -192,6 +192,7 @@ Fake와 실제 구현이 **같은 테스트**를 통과하면 바꿔 끼울 수 
 | T5 | `agent-chat-dummy` | #6 | 스레드 API, 대화 SSE 스트림, `FakeAgent`, 환자 ID를 묶은 도구 생성기. `AGENT=real`일 때 실제 `create_agent`와 더미 도구로 기술 위험 두 가지 확인 | T4 |
 | T6 | `frontend-shell-upload` | #7 | Vite·React 골격, OpenAPI에서 뽑은 API 클라이언트, 역할 선택, 화면 ①(기준 식전 업로드)·②(식후 업로드) | T1 (API 연결은 T3 이후) |
 | T7 | `frontend-doctor-status` | #8 | 화면 ③(의사 대시보드와 대화)·④(처리 상태), SSE 구독 | T6, T4·T5 |
+| T7-2 | `frontend-agent-chat` | #43 | 화면 ③ 대화 패널(스레드·질문 스트림·끊김 복구·카드 반영) | T7, T5 |
 
 - 이슈 본문은 목표, 범위, 완료 기준 체크리스트, 선행 이슈, 참고 문서 순서로 적었다. 담당자는 팀 회의에서 배정한다.
 
