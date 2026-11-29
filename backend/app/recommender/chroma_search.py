@@ -14,6 +14,7 @@ import asyncio
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from collections.abc import Sequence
@@ -38,6 +39,13 @@ from app.recommender.rag_sources import (
 COLLECTION_NAME = "nutrisight_guideline_chunks"
 INDEX_META_FILENAME = "index_meta.json"
 ACTIVE_POINTER_FILENAME = "active_pointer.json"
+
+# 검색용 컬렉션 핸들 캐시 (버전 디렉터리 절대경로 → 컬렉션).
+# chromadb는 경로별 시스템을 프로세스 전역에서 공유하므로, 검색마다 PersistentClient를
+# 스레드에서 동시에 만들면 그 공유 캐시가 깨져 이후 모든 dense 검색이 실패한다.
+# 그래서 버전마다 한 번만 열고, 여는 구간은 lock으로 직렬화한다.
+_search_collections: dict[Path, Any] = {}
+_search_collections_lock = threading.Lock()
 VERSIONS_SUBDIR = "versions"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-large"
 DEFAULT_MIN_RELEVANCE_SCORE = 0.50
@@ -503,6 +511,26 @@ def index_guideline_sources(
     }
 
 
+def _open_search_collection(version_dir: Path) -> Any:
+    """버전 디렉터리의 검색용 컬렉션을 한 번만 열어 재사용한다. 실패는 캐시하지 않는다."""
+    import chromadb
+
+    key = version_dir.resolve()
+    with _search_collections_lock:
+        cached = _search_collections.get(key)
+        if cached is not None:
+            return cached
+        try:
+            client = chromadb.PersistentClient(path=str(key))
+            collection = client.get_collection(name=COLLECTION_NAME)
+        except Exception as exc:
+            raise GuidelineSearchError(
+                f"Chroma 컬렉션 열기 실패 ({type(exc).__name__}): {exc}"
+            ) from exc
+        _search_collections[key] = collection
+        return collection
+
+
 class ChromaGuidelineSearch:
     """`GuidelineSearch` 계약을 구현하는 버전 분리 Chroma 코사인 벡터 검색기."""
 
@@ -522,8 +550,6 @@ class ChromaGuidelineSearch:
         self.enable_bilingual_expand = enable_bilingual_expand
 
     def _open_collection(self, *, version_id: str | None = None) -> tuple[Any, dict[str, Any]]:
-        import chromadb
-
         if version_id is not None:
             version_dir, meta = resolve_version_dir(self.persist_dir, version_id)
         else:
@@ -533,14 +559,7 @@ class ChromaGuidelineSearch:
                 f"활성 색인 모델({meta.get('embedding_model')})과 "
                 f"요청 모델({self.embedding_model})이 다르다."
             )
-        try:
-            client = chromadb.PersistentClient(path=str(version_dir))
-            collection = client.get_collection(name=COLLECTION_NAME)
-        except Exception as exc:
-            raise GuidelineSearchError(
-                f"Chroma 컬렉션 열기 실패 ({type(exc).__name__}): {exc}"
-            ) from exc
-        return collection, meta
+        return _open_search_collection(version_dir), meta
 
     def _open_active_collection(self) -> tuple[Any, dict[str, Any]]:
         return self._open_collection(version_id=None)
