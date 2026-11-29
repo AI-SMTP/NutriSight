@@ -14,7 +14,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -32,6 +31,7 @@ import {
   type MealQueryState,
   type MealView,
 } from "./mealQueryState";
+import { useLatestCallback } from "./useLatestCallback";
 
 export type { MealView } from "./mealQueryState";
 
@@ -73,18 +73,6 @@ function useSelectionState(key: string | null): [MealQueryState, SetQueryState] 
   const state = stored.selectionKey === key ? stored : selectMeal(stored, key);
   if (state !== stored) setState(state);
   return [state, setState];
-}
-
-/**
- * 늘 마지막 렌더의 `fn`을 부르는 고정 함수. 제출 성공 콜백처럼 제출 시점에 잡힌 함수가 나중에
- * 불려도 그때의 선택(날짜·끼니)으로 동작하게 한다. 커밋 직후(layout effect)에 바꿔 끼운다.
- */
-function useLatestCallback<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => void {
-  const latest = useRef(fn);
-  useLayoutEffect(() => {
-    latest.current = fn;
-  });
-  return useCallback((...args: A) => latest.current(...args), []);
 }
 
 interface Selection {

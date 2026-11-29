@@ -120,6 +120,11 @@ export class ApiError extends Error {
   }
 }
 
+/** 실패를 `ApiError`로 맞춘다. `ApiError`가 아닌 실패는 `server`다 */
+export function toApiError(error: unknown): ApiError {
+  return error instanceof ApiError ? error : new ApiError("server", undefined, { cause: error });
+}
+
 /** 표에 있는 상태 코드. 그 밖의 실패 응답은 모두 `server`다 */
 const STATUS_KINDS: ReadonlyMap<number, ApiErrorKind> = new Map([
   [404, "not_found"],

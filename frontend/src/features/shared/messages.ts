@@ -15,6 +15,10 @@ export const VIEW_MESSAGES = {
   refreshFailed: "목록을 새로 고치지 못했습니다",
   loading: "불러오는 중…",
   retry: "다시 시도",
+  /** 패널(자원 하나) 재조회 실패. 구현 중 정한 제안 문구 */
+  refreshFailedGeneric: "새로 고치지 못했습니다",
+  /** 패널 404 기본 안내. 구현 중 정한 제안 문구 */
+  notFoundGeneric: "찾을 수 없습니다",
 } as const;
 
 /** 두 화면의 업로드가 같은 문구를 쓰는 실패 분류 */

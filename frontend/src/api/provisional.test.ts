@@ -19,6 +19,7 @@ import {
   REASON_CALL_OPTIONS,
   segment,
   send,
+  toApiError,
   uploadBaseline,
   uploadPostPhoto,
   type ApiErrorKind,
@@ -628,6 +629,23 @@ describe("ApiError", () => {
     expect(error.name).toBe("ApiError");
     expect(error.kind).toBe("conflict");
     expect(error.status).toBe(409);
+  });
+});
+
+describe("toApiError", () => {
+  it("ApiError면 그대로 돌려준다", () => {
+    const error = new ApiError("conflict", 409);
+
+    expect(toApiError(error)).toBe(error);
+  });
+
+  it("ApiError가 아니면 server로 감싸고 원인을 남긴다", () => {
+    const cause = new TypeError("boom");
+    const error = toApiError(cause);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.kind).toBe("server");
+    expect(error.cause).toBe(cause);
   });
 });
 
