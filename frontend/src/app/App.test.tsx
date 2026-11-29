@@ -64,8 +64,9 @@ describe("AppRoutes", () => {
 
   it.each([
     ["/doctor", "환자를 고르세요"],
-    ["/doctor/NS03", "환자를 고르세요"],
-  ])("%s는 lazy로 불러온 의사 화면 골격을 보여 준다", async (path, text) => {
+    // 환자를 고른 경로는 그 환자의 요약 패널을 보인다
+    ["/doctor/NS03", "NS03 · 302호"],
+  ])("%s는 lazy로 불러온 의사 화면을 보여 준다", async (path, text) => {
     renderRoute(path);
 
     expect(await screen.findByText(text)).toBeInTheDocument();
