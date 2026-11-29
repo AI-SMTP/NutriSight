@@ -40,8 +40,11 @@
 | `backend/scripts/index_guidelines.py` | 원문 감사(`--audit-only`)와 Chroma 색인 생성 CLI |
 | `backend/scripts/eval_rag.py` | BM25·Small·Large 비교 평가(Calibration·Holdout, Hit@k·MRR·지연·비용). `--bm25-only`가 아니면 실제 OpenAI API를 쓰며 pytest에서 부르지 않는다 |
 | `backend/scripts/eval_retrieval_upgrade.py` | 38문항 비교 평가(Large 단독·Hybrid·Hybrid+Reranker, Exact Evidence@3 등). 기본은 저장된 Dense 결과 JSON(`--cached-dense-json`)을 읽는다 |
+| `backend/app/agent_preview/` | 독립 에이전트 미리보기. `verify_evidence_refs`를 쓰는 유일한 경로 |
+| `backend/scripts/agent_preview_smoke.py` | 에이전트 미리보기 수동 확인 CLI |
+| `backend/tests/test_rag_scope_smoke_18.py` | 범위 가드 회귀(위험 질의 9 + 일반 질의 9). `detect_unsupported_scope`를 바꿀 때 돌린다 |
 
-`eval_rag.py`의 질의셋은 `backend/scripts/eval_datasets.json`(Calibration 10 + Holdout 10, 20문항)이다. `eval_retrieval_upgrade.py`는 38문항 질의 파일을 `--dataset`으로 받아야 하며, 이 파일은 저장소에 없다. 평가 결과는 [RAG 실험 보고서](../rag-experiment-report.md)에 있다.
+`eval_rag.py`의 질의셋은 `backend/scripts/eval_datasets.json`(Calibration 10 + Holdout 10, 20문항)이다. `eval_retrieval_upgrade.py`는 38문항 질의 파일을 `--dataset`으로 받아야 하며, 이 파일은 저장소에 없다(Work 재현 패키지 `NutriSight-실험재현.zip`의 `evaluation-questions.json`. 품질 개선 평가의 Dense 캐시는 `text-embedding-3-large-v22.json`이었다). 평가 결과는 [RAG 실험 보고서](../rag-experiment-report.md)에 있다.
 
 ### 계약
 
@@ -223,7 +226,7 @@ backend/var/chroma_guidelines/            # DEFAULT_CHROMA_DIR, RAG_CHROMA_DIR�
   | 이슈 | 내용 |
   | --- | --- |
   | #21 | `resolve_evidence`와 검색 예외를 `GuidelineSearch` 계약에 정의. `OPENAI_API_KEY`가 없을 때 `ConfigError`가 아니라 `GuidelineSearchError`가 나는 불일치 포함 |
-  | #22 | RAG 설정을 `Settings`로 옮기고 Chroma 색인 위치를 `var_dir`로 통일 (`_read_rag_env`가 `wiring.py`·스크립트에 따로 있다) |
+  | #22 | RAG 설정을 `Settings`로 옮기고 Chroma 색인 위치를 `var_dir`로 통일 (`_read_rag_env`가 `wiring.py`·스크립트에 따로 있다). `tests/conftest.py`의 `disable_dotenv()`는 `Settings`만 막으므로, 시연 PC의 `backend/.env`에 있는 `OPENAI_API_KEY`·`RAG_*` 값이 테스트에 섞일 수 있다 |
   | #23 | 권고 번호(`R<n>`) 절 ID 오귀속 검수 |
   | #24 | 예외 처리 규칙, 원문 경로 검사, 의존성 분리 정리 |
   | #25 | Windows에서 `app_lock`의 `fcntl` import로 앱이 뜨지 않음 (RAG 외 백엔드 공통). 지원 환경은 Linux/WSL2 |

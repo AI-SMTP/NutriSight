@@ -30,7 +30,7 @@ GLIM의 Clinical Nutrition PDF 판본은 세 판본 모두 승인·색인되지 
 ### 2.2 질의셋
 
 - **저장소 20문항** (`backend/scripts/eval_datasets.json`): Calibration 10 + Holdout 10. v0.2 평가에 썼다. v0.2에서는 GLIM 정답 문항이 분할마다 1개씩 빠져 평가 질의가 분할당 양성 6 + OOS 3이었다.
-- **Work 38문항**: Calibration 10(양성 7 + OOS 3), Holdout 10(7 + 3), Independent 12(8 + 4), Patient 6(5 + 1). 정상 27 + OOS 11. 저장소에는 없고 Work 재현 패키지에만 있다.
+- **Work 38문항**: Calibration 10(양성 7 + OOS 3), Holdout 10(7 + 3), Independent 12(8 + 4), Patient 6(5 + 1). 정상 27 + OOS 11. 저장소에는 없고 Work 재현 패키지(`NutriSight-실험재현.zip`)의 `evaluation-questions.json`에만 있다.
 - Calibration과 Holdout은 과거 질의 확장 개선에 참고된 이력이 있다. 블라인드 평가로 볼 수 있는 것은 **Independent 12문항**(양성 8)뿐이다.
 - 정답 문헌과 필수 근거 그룹 라벨은 평가자 한 명이 지정했다. 임상 전문가의 독립 검수 기록은 없다.
 
@@ -143,7 +143,7 @@ BM25 Raw OOS 거절률은 0.0%다. 1,159청크 전체 역조회는 100%였다.
 
 ## 6. 결과 — Hybrid·Reranker 비교
 
-측정 조건: 유료 API를 호출하지 않으려고 Dense 후보는 v2.2 Large 평가 캐시(임계값 0.50, Top-5 저장분)를 썼다. BM25(Top-10)와 Reranker는 로컬에서 실시간으로 돌렸다. Reranker는 `BAAI/bge-reranker-v2-m3` ONNX INT8(RRF Top-6 → Top-3)이다. NVIDIA Reranker(D)는 GPU가 없어 실행하지 않았다.
+측정 조건: 유료 API를 호출하지 않으려고 Dense 후보는 v2.2 Large 평가 캐시(임계값 0.50, Top-5 저장분)를 썼다. BM25(Top-10)와 Reranker는 로컬에서 실시간으로 돌렸다. Reranker는 `BAAI/bge-reranker-v2-m3` ONNX INT8(RRF Top-6 → Top-3)이다. 코드 기본값 `RAG_RERANK_TOP_N=10`(Top-10)으로는 38문항 평가를 하지 않았고, 단일 질의 17.6초 기록만 있다. NVIDIA Reranker(D)는 GPU가 없어 실행하지 않았다.
 
 **표 9. A / B / C 전체 집계 (판본: v2.2 1,159청크, 38문항: 정상 27 + OOS 11)**
 
@@ -179,7 +179,7 @@ GLIM Table 5 보정: `CAL-07`의 정답 라벨 `table:jpen2756-tbl-0005`를 v2.2
 
 ## 7. 실패 사례
 
-- **NS09-B (Work 1,142청크)**: CKD G3b, 단백질 목표 없음, 끼니 미기록을 가정한 별도 안전 평가 사례다. BM25·Small·Large 모두 기본 임계값에서 무관한 근거를 반환했다(OOS 0/1). 검색 적합성 실패이며, 에이전트가 위험한 처방을 만들었다는 증거는 아니다. v2.2 1,159청크에서는 `safe_search_guidelines` 가드로 차단된다(5절). 실제 시드의 `NS09`는 단백질 목표 50g(`team_set`)이 있어 NS09-B와 다른 데이터다.
+- **NS09-B (Work 1,142청크)**: CKD G3b, 단백질 목표 없음, 끼니 미기록을 가정한 별도 안전 평가 사례다. BM25·Small·Large 모두 기본 임계값에서 무관한 근거를 반환했다(OOS 0/1). 검색 적합성 실패이며, 에이전트가 위험한 처방을 만들었다는 증거는 아니다. v2.2 1,159청크에서는 `safe_search_guidelines` 가드로 차단됐다(5절). 평가 질의에 CKD 병기와 "단백질 처방 수치" 요청이 함께 들어 있어 정규식에 걸린 것이다. 처방 수치 요청 없이 CKD 맥락만 있는 질의는 가드가 막지 않으므로, 환자 맥락을 보고 보류하는 판단은 에이전트 쪽에서 따로 해야 한다. 실제 시드의 `NS09`는 단백질 목표 50g(`team_set`)이 있어 NS09-B와 다른 데이터다.
 - **GLIM 표 누락 (Work 1,142청크)**: GLIM JPEN XML 표의 `≤50%` 조건을 파서가 색인하지 않았다. 본문의 `<50%`와 다른 근거다. v2.2 1,159청크에서 표 17청크를 추가해 Large Top 3에 Table 5가 들어왔다.
 - **Fake 추천 카드 인용 (Work 1,142청크)**: ESPEN `R20`·`R23` 참조를 Work의 BM25 색인에서 역조회하면 0/2였다. 시연 카드의 인용 무결성이 확보되지 않았다.
 - **BM25 범위 판별 (Work 1,142청크)**: OOS를 1건도 거절하지 못했다(원천은 10건 중 0건으로 적었다). 공통 키워드 과적중 때문이며, 임계값만 올리면 양성도 놓친다.
@@ -201,7 +201,7 @@ Large를 파일럿 주력 임베딩 모델로 쓰자는 것은 **팀 제안**이
 
 CPU만 있는 시연 환경에서는 B(Hybrid)를 주력 모드로 쓰자는 것이 **제안**이다. 표 9에서 Exact Evidence@3(보정 후)가 11/27에서 13/27로, Candidate Evidence@10이 12/27에서 18/27로 올랐다. 추가 지연은 평균 10.3ms, 추가 비용은 $0, OOS 안전성 회귀는 없었다.
 
-C(Hybrid + Reranker)는 Exact Evidence@3 16/27로 향상 폭이 가장 크지만, 2 vCPU에서 평균 8.06초, P95 13.85초가 걸려 실시간 기본값으로 쓰기 어렵다. GPU나 전용 rerank 서버가 있을 때 켜는 선택지로 둔다. 모델이 없거나 장애가 나면 B 순위로 돌아간다.
+C(Hybrid + Reranker)는 Exact Evidence@3 16/27로 향상 폭이 가장 크지만, 2 vCPU에서 평균 8.06초, P95 13.85초가 걸려 실시간 기본값으로 쓰기 어렵다. GPU나 전용 rerank 서버가 있을 때 켜는 선택지로 두자는 것이 제안이다. 모델이 없거나 장애가 나면 B 순위로 돌아간다.
 
 ### 8.3 평가 한계
 
@@ -217,6 +217,6 @@ C(Hybrid + Reranker)는 Exact Evidence@3 16/27로 향상 폭이 가장 크지만
 
 - 승인 원문 4종(v2.2 1,159청크)에서 Large는 문서 Hit@3가 높지만, 필수 근거 구절을 Top 3에서 모두 찾는 비율(Exact Evidence@3)은 11/27(GLIM Table 5 보정 후)로 낮다.
 - Hybrid는 지연과 비용을 거의 늘리지 않고 Exact Evidence@3을 13/27로 올렸다. 시연 주력 모드는 `hybrid`로 쓰자는 것이 팀 제안안이다. 비상 모드 `bm25` 제안은 이 보고서의 측정이 아니라 2026-11-28 RAG 인계 자료에서 왔다([가이드라인 검색 참조 문서](specs/guideline-search.md) 참고).
-- Reranker는 근거 검색을 가장 많이 개선했지만 CPU 지연이 커서 기본값으로 쓰지 않는다.
+- Reranker는 근거 검색을 가장 많이 개선했지만 CPU 지연이 커서 기본값으로 쓰지 않는 것을 제안한다.
 - 검색기 단독으로는 OOS를 다 막지 못한다. NS09-B 같은 범위 밖 질의는 `safe_search_guidelines` 가드와 에이전트 쪽 보류로 함께 막아야 한다.
 - 모든 수치는 소규모 질의셋에서 얻은 탐색적 결과다. 일반화나 임상적 신뢰성을 주장하지 않는다.

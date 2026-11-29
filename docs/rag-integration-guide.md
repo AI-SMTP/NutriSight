@@ -42,6 +42,8 @@ PowerShell에서는 `New-Item -ItemType Directory -Force -Path docs/research/rag
 
 ### GLIM XML은 바이너리로 받는다
 
+팀 채널에서 `GLIM_XML_Approved_Handoff.zip`을 받을 수 있으면 먼저 6절에서 zip 해시를 확인하고, 그 안의 XML을 위 경로에 둔다. 받을 수 없으면 아래처럼 PMC XML API에서 직접 받는다.
+
 GLIM XML을 브라우저의 "다른 이름으로 저장"이나 PowerShell 텍스트 파이프(`Out-File`)로 저장하면 인코딩이나 줄바꿈이 바뀌어 해시가 달라진다. 인계 때 팀원 로컬 해시 `7d7ffb00…`가 이렇게 어긋났다. PMC XML API 응답 자체는 바뀌지 않았다(164,861 bytes, UTF-8 BOM 없음, LF). 아래 명령으로 받는다.
 
 ```bash
@@ -109,15 +111,21 @@ RAG_HYBRID_RRF_K=60
 
 ### 경로 A — 공유 패키지 배치 (권장, 비용 $0)
 
-1. `NutriSight_RAG_Demo_Pack.zip`을 빈 임시 폴더에 풀고 무결성을 확인한다. 11개 파일 모두 `OK`여야 한다.
+1. 6절에 따라 팀 채널에서 `NutriSight_RAG_Demo_Pack.zip`을 받고, **풀기 전에** zip SHA-256이 6절 표의 값과 같은지 확인한다. 다르면 풀지 말고 경로 B를 쓴다. zip 안의 `SHA256SUMS.txt`는 zip과 함께 바뀔 수 있으므로 신뢰 기준은 6절 표의 zip 해시다.
+2. 해시가 맞으면 빈 임시 폴더에 풀고 내부 체크섬을 확인한다. 11개 파일 모두 `OK`여야 한다.
 
    ```bash
    sha256sum -c SHA256SUMS.txt          # macOS는 shasum -a 256 -c SHA256SUMS.txt
    ```
 
-2. 패키지의 `chroma_guidelines/` 폴더 전체를 `backend/var/chroma_guidelines/`로 복사한다. `active_pointer.json`과 `versions/v20261128T060809Z_f51d456b/`가 함께 들어가야 한다.
+3. 패키지의 `chroma_guidelines/` 폴더 전체를 `backend/var/chroma_guidelines/`로 복사한다. `active_pointer.json`과 `versions/v20261128T060809Z_f51d456b/`가 함께 들어가야 한다.
 
 스냅샷 정보: 활성 버전 `v20261128T060809Z_f51d456b`, `text-embedding-3-large` 3072차원, 1,159청크, 컬렉션 `nutrisight_guideline_chunks`, 추출기 v2.2, `section_id_version=v2.0`.
+
+주의할 점:
+
+- 색인 폴더에는 Chroma가 색인을 열 때 읽는 pickle 파일(`index_metadata.pickle`)이 들어 있다. 출처가 바뀐 폴더를 넣으면 임의 코드가 실행될 수 있다. 팀 채널에서 받고 zip 해시가 맞는 패키지만 쓴다. 출처를 확신할 수 없으면 경로 B로 직접 만든다.
+- 색인에는 원문 청크 텍스트가 들어 있어 원문의 파생물이다. 공개 저장소나 공개 경로에 올리지 않는다.
 
 ### 경로 B — 직접 색인 (OpenAI 유료 호출, 약 $0.06)
 
@@ -152,7 +160,7 @@ GLIM zip 안에는 `SHA256SUMS.txt`와 출처·라이선스 안내(`GLIM_XML_SOU
 
 ## 7. (선택) Reranker 모델 배치
 
-`hybrid_rerank`는 선택이다. CPU에서 P95가 약 13.8초라 시연 기본으로 제안하지 않는다. 쓰려면 `BAAI/bge-reranker-v2-m3` ONNX INT8 파일을 고정 리비전에서 받아 `backend/var/models/bge-reranker-v2-m3-onnx-int8/`에 둔다(`RAG_RERANK_MODEL_DIR` 기본값).
+`hybrid_rerank`는 선택이다. 2 vCPU에서 후보 6개(`RAG_RERANK_TOP_N=6`)로 측정한 P95가 약 13.8초라 시연 기본으로 제안하지 않는다. 코드 기본값은 후보 10개이고, 이때 단일 질의가 17.6초 걸린 기록이 있다. 켤 때는 `RAG_RERANK_TOP_N=6`을 함께 적는 것을 제안한다. 쓰려면 `BAAI/bge-reranker-v2-m3` ONNX INT8 파일을 고정 리비전에서 받아 `backend/var/models/bge-reranker-v2-m3-onnx-int8/`에 둔다(`RAG_RERANK_MODEL_DIR` 기본값).
 
 - 모델 저장소: [Saegus/bge-reranker-v2-m3-onnx-int8](https://huggingface.co/Saegus/bge-reranker-v2-m3-onnx-int8)
 - 고정 리비전: `a3a94bcee43b7624689be7ea1fcd6f69bb836b80`
@@ -181,9 +189,9 @@ uv run fastapi dev
 
 ## 9. 장애 대응
 
-- **OpenAI API 타임아웃·쿼터 초과·키 오류**: `hybrid`는 이미 검색마다 BM25로 돌아가지만, 매 질의가 API 실패를 기다린다. `backend/.env`를 `GUIDELINE_SEARCH=bm25`로 바꾸고 서버를 다시 띄운다. API 없이 비용 $0으로 검색한다.
+- **OpenAI API 타임아웃·쿼터 초과·키 오류**: `hybrid`는 이미 검색마다 BM25로 돌아가지만, 매 질의가 API 실패를 기다린다. `backend/.env`를 `GUIDELINE_SEARCH=bm25`로 바꾸고 서버를 다시 띄운다. API 없이 비용 $0으로 검색한다. 단, `bm25` 단독에는 `hybrid`의 Dense-empty 범위 밖 차단이 없어 범위 밖 질의도 결과가 나온다. 범위 밖 질의는 정규식 가드(`safe_search_guidelines`)만 막는다. `hybrid`가 BM25 단독으로 떨어진 상태도 같다.
 - **색인 경로·버전 오류**: `backend/var/chroma_guidelines/active_pointer.json`이 있는지, `RAG_CHROMA_DIR`가 맞는 경로인지 확인한다.
-- **기동 시 `ConfigError`(원문 누락·해시 불일치)**: 3절 감사를 다시 돌려 문제 파일을 찾는다.
+- **기동 시 `ConfigError`(원문 누락·해시 불일치)**: 3절 감사를 다시 돌려 문제 파일을 찾는다. `hybrid`·`hybrid_rerank`에서도 안에서 `bm25`를 먼저 만들기 때문에 메시지는 `GUIDELINE_SEARCH=bm25 초기화 실패: …`로 나온다.
 - **기동 시 `GuidelineSearchError`(키 없음)**: `backend/.env`의 `OPENAI_API_KEY`를 확인한다. 키를 바로 구할 수 없으면 `GUIDELINE_SEARCH=bm25`로 띄운다.
 
 ## 10. 인계 보고서 기준 검증 결과
@@ -216,4 +224,5 @@ uv run fastapi dev
 - **구 색인 인용 무결성(#23)**: 스냅샷은 `section_id_version=v2.0` 규칙으로 만들었다. 권고 번호 `R<n>` 오귀속을 고치는 파서 보강과 오래된 색인 차단 가드는 develop 미병합이다.
 - **800자 절단**: 청크가 900자까지라 에이전트 도구(`HIT_TEXT_MAX=800`)에서 뒷부분이 잘릴 수 있다.
 - **`hybrid`의 원문 필요**: `hybrid`는 안에서 `bm25`를 함께 만들기 때문에 색인만으로는 뜨지 않는다. 승인 원문 4종이 있어야 한다.
+- **비상 `bm25`의 범위 판별**: `bm25` 단독(또는 BM25로 떨어진 `hybrid`)에서는 범위 밖 질의를 정규식 가드만 막는다. 실험에서 BM25 단독의 범위 밖 거절률은 0%였다.
 - 그 밖의 제한과 열린 이슈(#21~#25)는 [가이드라인 검색 참조 문서](specs/guideline-search.md)의 제약사항에 있다.
