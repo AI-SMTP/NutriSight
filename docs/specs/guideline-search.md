@@ -17,8 +17,8 @@
   | `khna_pressure_injury` | 대한간호협회 욕창 예방·관리 가이드라인 | PDF |
 
 - 에이전트 도구 `search_guidelines`는 검색기를 직접 부르지 않고 안전 가드 `safe_search_guidelines`를 거친다. 도구 쪽 동작은 [환자별 에이전트 대화](agent-chat.md)에 있다.
-- 시연 모드는 "주력 `hybrid`, 비상 `bm25`"를 제안한다(2026-11-28 RAG 트랙 인계 자료). 코드 기본값 `fake`는 바꾸지 않았다. 다른 팀원의 테스트가 API 키와 색인 없이 돌아야 하기 때문이다.
-- 임베딩 모델은 `text-embedding-3-large`를 파일럿 주력 후보로 제안한다(`DEFAULT_EMBEDDING_MODEL`도 이 값이다). 근거가 된 수치와 한계는 RAG 실험 보고서에 있다.
+- 시연 모드는 "주력 `hybrid`, 비상 `bm25`"를 제안한다(2026-11-28 RAG 트랙 인계 자료). 설치 절차는 [RAG 시연 환경 설치 가이드](../rag-integration-guide.md)에 있다. 코드 기본값 `fake`는 바꾸지 않았다. 다른 팀원의 테스트가 API 키와 색인 없이 돌아야 하기 때문이다.
+- 임베딩 모델은 `text-embedding-3-large`를 파일럿 주력 후보로 제안한다(`DEFAULT_EMBEDDING_MODEL`도 이 값이다). 근거가 된 수치와 한계는 [RAG 실험 보고서](../rag-experiment-report.md)에 있다.
 - 검색 결과가 있다는 것만으로 의료적 충분성이나 처방 가능성을 인정하지 않는다. 환자 자료(서비스 DB)와 일반 의료 문헌(검색 색인)은 따로 저장하며, 환자 이름·병실 같은 식별자를 질의에 넣지 않는다.
 
 ## 구조 / 스키마
@@ -41,7 +41,7 @@
 | `backend/scripts/eval_rag.py` | BM25·Small·Large 비교 평가(Calibration·Holdout, Hit@k·MRR·지연·비용). `--bm25-only`가 아니면 실제 OpenAI API를 쓰며 pytest에서 부르지 않는다 |
 | `backend/scripts/eval_retrieval_upgrade.py` | 38문항 비교 평가(Large 단독·Hybrid·Hybrid+Reranker, Exact Evidence@3 등). 기본은 저장된 Dense 결과 JSON(`--cached-dense-json`)을 읽는다 |
 
-`eval_rag.py`의 질의셋은 `backend/scripts/eval_datasets.json`(Calibration 10 + Holdout 10, 20문항)이다. `eval_retrieval_upgrade.py`는 38문항 질의 파일을 `--dataset`으로 받아야 하며, 이 파일은 저장소에 없다. 평가 결과는 RAG 실험 보고서에 있다.
+`eval_rag.py`의 질의셋은 `backend/scripts/eval_datasets.json`(Calibration 10 + Holdout 10, 20문항)이다. `eval_retrieval_upgrade.py`는 38문항 질의 파일을 `--dataset`으로 받아야 하며, 이 파일은 저장소에 없다. 평가 결과는 [RAG 실험 보고서](../rag-experiment-report.md)에 있다.
 
 ### 계약
 
@@ -216,7 +216,7 @@ backend/var/chroma_guidelines/            # DEFAULT_CHROMA_DIR, RAG_CHROMA_DIR�
 - **범위 가드의 한계**: `detect_unsupported_scope`는 정규식이라 사전에 없는 표현은 통과한다. 환자 맥락(기저질환·목표 누락·미기록 끼니)을 보고 보류하는 판단은 에이전트 쪽에서 따로 해야 한다.
 - **`bm25` 하한**: `RAG_BM25_MIN_SCORE` 기본값 `0.0`에서는 범위 밖 질의도 결과가 나온다. `hybrid`는 Dense-empty OOS 가드로 이를 막고, `bm25` 단독 운영에서는 가드(`safe_search_guidelines`)의 범위 차단만 남는다.
 - **`fake`의 모의 인용**: `FakeGuidelineSearch`의 `R20`·`R23`·`단백질 섭취`는 실제 색인에 없는 ID다. 시연 카드에 쓰면 공식 근거로 보일 수 있다(#21에서 실제 `EvidenceRef` 교체 또는 모의 표시를 다룬다).
-- **검색 실패 사례**: NS09-B 질의에서 BM25·Small·Large 모두 부적합한 일반 고단백 근거를 돌려준 기록이 있다(develop의 가드는 CKD 처방 수치 표현이 있는 변형만 막는다). 상세는 RAG 실험 보고서에 있다.
+- **검색 실패 사례**: NS09-B 질의에서 BM25·Small·Large 모두 부적합한 일반 고단백 근거를 돌려준 기록이 있다(develop의 가드는 CKD 처방 수치 표현이 있는 변형만 막는다). 상세는 [RAG 실험 보고서](../rag-experiment-report.md) 7절에 있다.
 - **평가 한계**: 독립 평가가 12문항이고 근거 라벨을 한 사람이 검토했다. 임상적 안전성과 실제 처방 정확도는 검증하지 않았다.
 - **열린 이슈** (2026-11-29 기준)
 
