@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { Button } from "./Button";
 import styles from "./ConfirmSheet.module.css";
@@ -18,6 +18,8 @@ export type ConfirmSheetProps = {
    * 확인 뒤 여는 버튼이 막히는 화면이 포커스가 body로 빠지지 않도록 넘긴다.
    */
   fallbackFocusRef?: RefObject<HTMLElement | null>;
+  /** 본문 아래, 버튼 위에 더 보일 내용(확정할 항목 목록·오류 안내 등) */
+  children?: ReactNode;
 };
 
 // Tab·Shift+Tab을 시트 안의 누를 수 있는 버튼 사이에서만 돌린다. 버튼이 모두 막혀 있으면 시트에 둔다.
@@ -55,6 +57,7 @@ export function ConfirmSheet({
   onCancel,
   busy = false,
   fallbackFocusRef,
+  children,
 }: ConfirmSheetProps) {
   const titleId = useId();
   const messageId = useId();
@@ -108,6 +111,7 @@ export function ConfirmSheet({
         <p id={messageId} className={styles.message}>
           {message}
         </p>
+        {children}
         <div className={styles.actions}>
           <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={busy}>
             {cancelLabel}

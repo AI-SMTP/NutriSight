@@ -1,0 +1,87 @@
+/* 화면 ④ 사진 처리 상태 표 */
+.table {
+  width: 100%;
+  border-spacing: 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.headCell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line-strong);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.cell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+
+.name {
+  display: block;
+  font-weight: 600;
+}
+
+.muted {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+
+.stageItem[data-state="done"] {
+  color: var(--color-text);
+}
+
+.stageItem[data-state="current"] {
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.error {
+  display: grid;
+  gap: 4px;
+}
+
+.errorStage {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.errorGuide {
+  margin: 0;
+}
+
+.details {
+  color: var(--color-text-muted);
+}
+
+.summary {
+  cursor: pointer;
+}
+
+.raw {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

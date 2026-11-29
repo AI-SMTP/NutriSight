@@ -4,14 +4,19 @@ import userEvent from "@testing-library/user-event";
 import { renderRoute } from "../test/renderRoute";
 
 describe("RoleSelect", () => {
-  it("의사·처리 상태 항목은 비활성이고 '준비 중'을 보인다", () => {
+  it.each([
+    [/의사/, "/doctor", "③ 환자별 대시보드", "환자별 대시보드"],
+    [/처리 상태/, "/status", "④ 시스템 처리 상태", "처리 상태"],
+  ])("의사·처리 상태 링크는 각 경로로 이동한다: %s → %s", async (name, href, detail, title) => {
     renderRoute("/");
 
-    for (const name of [/의사/, /처리 상태/]) {
-      const item = screen.getByRole("button", { name });
-      expect(item).toBeDisabled();
-      expect(item).toHaveTextContent("준비 중");
-    }
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveTextContent(detail);
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+    await userEvent.click(link);
+
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
   });
 
   it.each([

@@ -7,6 +7,10 @@ declare global {
     __nutrisightMock?: {
       reset(): void;
       finishAll(): void;
+      /** 그 환자의 다음 식후 사진 처리 한 번을 `intake` 단계 실패로 끝낸다(`reset()`이 지운다) */
+      failNext(patientId: string): void;
+      /** 그 환자의 `active` 카드를 다른 곳에서 고친 것처럼 바꾸고 `recommendation.updated`를 발행한다 */
+      editCardExternally(patientId: string): void;
     };
   }
 }

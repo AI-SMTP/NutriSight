@@ -2,8 +2,14 @@
 // 표에 없는 환자는 미기록(`not_recorded`, 사진 없음)이다. 금식 여부는 fixtures.ts의 NPO_PATIENT_ID가 정한다.
 import type { MockOrder, MockPhoto } from "./types";
 
-/** 사진 행에서 끼니·발주에 따라 정해지는 필드를 뺀 값 */
-type PhotoSeed = Omit<MockPhoto, "kind" | "meal_plan_id" | "meal_order_id">;
+/**
+ * 사진 행에서 끼니·발주에 따라 정해지는 필드와 파생 필드를 뺀 값. 파생 필드(`updated_at = uploaded_at`,
+ * 완료 사진의 `outcome = no_change`, `error = null`)는 fixtures.ts가 채운다
+ */
+export type PhotoSeed = Omit<
+  MockPhoto,
+  "kind" | "meal_plan_id" | "meal_order_id" | "outcome" | "error" | "updated_at"
+>;
 
 /** 환자 한 명의 발주 초기값 */
 export interface OrderSeed {

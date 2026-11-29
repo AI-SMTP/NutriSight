@@ -17,11 +17,19 @@ import type { MockOrder, MockPhoto, MockPlan, MockState } from "./types";
 export type Outcome<T> =
   { ok: true; state: MockState; value: T } | { ok: false; status: 404 | 409 };
 
-const NOT_FOUND = { ok: false, status: 404 } as const;
-const CONFLICT = { ok: false, status: 409 } as const;
+export const NOT_FOUND = { ok: false, status: 404 } as const;
+export const CONFLICT = { ok: false, status: 409 } as const;
 
 export function findPlan(state: MockState, date: string, meal: string): MockPlan | undefined {
   return state.plans.find((p) => p.date === date && p.meal === meal);
+}
+
+/** 발주·사진이 속한 배식 계획 */
+export function planOf(
+  state: MockState,
+  owner: { readonly meal_plan_id: string },
+): MockPlan | undefined {
+  return state.plans.find((p) => p.meal_plan_id === owner.meal_plan_id);
 }
 
 export function findPhoto(state: MockState, photoId: string | null): MockPhoto | undefined {
@@ -95,7 +103,10 @@ export function registerBaseline(
     meal_order_id: null,
     status: "uploaded",
     stage: null,
+    outcome: null,
+    error: null,
     uploaded_at: args.now,
+    updated_at: args.now,
   };
   const next: MockState = {
     ...issued,
@@ -133,7 +144,10 @@ export function acceptPostPhoto(
     meal_order_id: order.meal_order_id,
     status,
     stage: null,
+    outcome: null,
+    error: null,
     uploaded_at: args.now,
+    updated_at: args.now,
   };
   const linked: MockOrder = { ...order, record_status: "pending", post_photo_id: photoId };
   const next = replaceOrder({ ...issued, photos: [...issued.photos, photo] }, linked);

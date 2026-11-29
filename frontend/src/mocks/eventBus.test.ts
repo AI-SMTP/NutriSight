@@ -1,5 +1,6 @@
 // 모의 이벤트 버스(eventBus.ts) 테스트.
 import type { PhotoStatusChangedEvent } from "../api/provisional";
+import type { SystemEvent } from "../api/systemEvents";
 import { createEventBus } from "./eventBus";
 
 const EVENT: PhotoStatusChangedEvent = {
@@ -48,5 +49,66 @@ describe("createEventBus", () => {
     second.publish(EVENT);
 
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("publish한 사진 이벤트는 subscribeSystem에 photo.status_changed로 전달된다", () => {
+    const bus = createEventBus();
+    const received: SystemEvent[] = [];
+    bus.subscribeSystem((event) => received.push(event));
+
+    bus.publish(EVENT);
+
+    expect(received).toEqual([{ name: "photo.status_changed", data: EVENT }]);
+  });
+
+  it("publishSystem한 사진 이벤트는 subscribe에 데이터만 전달된다", () => {
+    const bus = createEventBus();
+    const listener = vi.fn();
+    bus.subscribe(listener);
+
+    bus.publishSystem({ name: "photo.status_changed", data: EVENT });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(EVENT);
+  });
+
+  it("publishSystem한 사진 외 이벤트는 subscribe에 전달되지 않고 subscribeSystem에만 전달된다", () => {
+    const bus = createEventBus();
+    const photoListener = vi.fn();
+    const systemListener = vi.fn();
+    bus.subscribe(photoListener);
+    bus.subscribeSystem(systemListener);
+    const event: SystemEvent = {
+      name: "alert.changed",
+      data: {
+        patient_id: "NS03",
+        alert_id: "alert_1",
+        level: "warning",
+        previous_level: null,
+        at: "2026-11-27T12:00:00.000Z",
+      },
+    };
+
+    bus.publishSystem(event);
+
+    expect(photoListener).not.toHaveBeenCalled();
+    expect(systemListener).toHaveBeenCalledWith(event);
+  });
+
+  it("subscribeSystem 해제 뒤에는 받지 않고, 같은 버스의 subscribe 구독은 그대로다", () => {
+    const bus = createEventBus();
+    const systemListener = vi.fn();
+    const photoListener = vi.fn();
+    const unsubscribe = bus.subscribeSystem(systemListener);
+    const unsubscribePhoto = bus.subscribe(photoListener);
+
+    unsubscribe();
+    bus.publish(EVENT);
+    expect(systemListener).not.toHaveBeenCalled();
+    expect(photoListener).toHaveBeenCalledTimes(1);
+
+    unsubscribePhoto();
+    bus.publish(EVENT);
+    expect(photoListener).toHaveBeenCalledTimes(1);
   });
 });

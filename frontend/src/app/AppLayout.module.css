@@ -40,3 +40,10 @@
   flex: 1;
   padding: 16px;
 }
+
+/* 화면 ③④ 본문. #root 너비는 global.css가 [data-layout="desk"]일 때 넓힌다. */
+.desk {
+  width: 100%;
+  max-width: var(--layout-max-width-desk);
+  margin: 0 auto;
+}

@@ -11,11 +11,29 @@ import {
   type MealDetail,
   type MealOrderSummary,
 } from "../api/provisional";
+import {
+  confirmRecommendation,
+  createPrescription,
+  getAlert,
+  getIntakeTrend,
+  getPatient,
+  getRecommendation,
+  listPatients,
+  listPrescriptions,
+  patchRecommendation,
+  regenerateRecommendation,
+} from "../api/patients";
+import { listPhotos, retryPhoto } from "../api/photos";
+import type { SystemEvent } from "../api/systemEvents";
 import { orderBadge } from "../lib/mealStatus";
 import { expectApiError, jpegBlob } from "../test/apiError";
+import { NS10_CARD, newItem } from "../test/clinicalApi";
 import { useNodeFileForMultipart } from "../test/nodeFile";
 import { DEMO_DATE, mealOrderId, NPO_PATIENT_ID } from "./fixtures";
+import { eventBus } from "./eventBus";
 import { errorHandlers } from "./handlers";
+import { MOCK_FAILURE_ERROR } from "./pipeline";
+import { currentMockRuntime, HOLD_STEP_DELAY_MS, installMockRuntime } from "./runtime";
 import { server } from "./server";
 import { mockState } from "./state";
 
@@ -352,6 +370,18 @@ describe("errorHandlers", () => {
     baselineUpload: () => uploadBaseline(DEMO_DATE, "dinner", jpegBlob()),
     postUpload: () => upload("NS03"),
     staffZero: () => recordStaffZero(mealOrderId("NS03", DEMO_DATE, "lunch"), "refused"),
+    patients: () => listPatients(),
+    patient: () => getPatient("NS02"),
+    intake: () => getIntakeTrend("NS02"),
+    alert: () => getAlert("NS02"),
+    recommendation: () => getRecommendation("NS10"),
+    patchRecommendation: () => patchRecommendation(NS10_CARD, [], "x"),
+    confirmRecommendation: () => confirmRecommendation(NS10_CARD, ["fortify"], "x"),
+    regenerate: () => regenerateRecommendation("NS10"),
+    createPrescription: () => createPrescription("NS10", [newItem()]),
+    prescriptions: () => listPrescriptions("NS10"),
+    photos: () => listPhotos(DEMO_DATE, "lunch"),
+    retry: () => retryPhoto("fx_lunch_NS02"),
   } satisfies Record<keyof typeof errorHandlers, () => Promise<unknown>>;
 
   const kinds: [Exclude<ApiErrorKind, "network">, number][] = [
@@ -394,5 +424,191 @@ describe("모의 상태 초기화", () => {
     mockState.reset();
 
     expect((await lunchOrder("NS03")).record_status).toBe("not_recorded");
+  });
+});
+
+/** 모의 버스의 시스템 이벤트를 모은다. 해제 함수와 모인 목록 읽기를 돌려준다 */
+function collectEvents(): { stop: () => void; read: () => SystemEvent[] } {
+  let collected: SystemEvent[] = [];
+  const stop = eventBus.subscribeSystem((event) => {
+    collected = [...collected, event];
+  });
+  return { stop, read: () => collected };
+}
+
+function photoRow(photoId: string) {
+  return mockState.get().photos.find((p) => p.photo_id === photoId);
+}
+
+const NS02_LUNCH = mealOrderId("NS02", DEMO_DATE, "lunch");
+/**
+ * 점심 NS02 사진을 처리 실패로 둔 덮어쓰기. 갱신 시각은 먼 과거로 고정해, 재시도가 남기는 실제 시계 시각이
+ * 시스템 날짜와 무관하게 항상 더 늦다.
+ */
+const NS02_FAILED = {
+  photos: {
+    fx_lunch_NS02: {
+      status: "failed",
+      stage: "intake",
+      error: MOCK_FAILURE_ERROR,
+      updated_at: "2000-01-01T00:00:00Z",
+    },
+  },
+  orders: { [NS02_LUNCH]: { record_status: "failed" } },
+} as const;
+
+describe("GET /api/photos", () => {
+  useNodeFileForMultipart();
+
+  it("새 사진 필드: 처리 전 식후 사진 행은 updated_at이 업로드 시각이고 outcome·error가 null이다", async () => {
+    installMockRuntime({ stepDelayMs: HOLD_STEP_DELAY_MS });
+    await uploadBaseline(DEMO_DATE, "dinner", jpegBlob());
+    const baseline = mockState
+      .get()
+      .photos.find(
+        (p) => p.kind === "baseline" && p.meal_plan_id === `${DEMO_DATE}_dinner_general`,
+      );
+    expect(baseline).toMatchObject({ outcome: null, error: null });
+    expect(baseline?.updated_at).toBe(baseline?.uploaded_at);
+
+    const accepted = await upload("NS03", "dinner");
+    const rows = await listPhotos(DEMO_DATE, "dinner");
+
+    const row = rows.find((r) => r.photo_id === accepted.photo_id);
+    expect(row).toMatchObject({
+      meal_order_id: mealOrderId("NS03", DEMO_DATE, "dinner"),
+      patient_id: "NS03",
+      display_name: "NS03",
+      status: "uploaded",
+      stage: null,
+      outcome: null,
+      error: null,
+    });
+    expect(row?.updated_at).toBe(row?.uploaded_at);
+  });
+
+  it("사진 목록 정렬: 발주에 현재 연결된 식후 사진만 patient_id 순으로 돌려준다", async () => {
+    const rows = await listPhotos(DEMO_DATE, "lunch");
+
+    expect(rows.map((r) => r.patient_id)).toEqual(["NS02", "NS04", "NS05", "NS07", "NS09", "NS10"]);
+    expect(rows.find((r) => r.patient_id === "NS02")).toMatchObject({
+      photo_id: "fx_lunch_NS02",
+      status: "done",
+      outcome: "no_change",
+      error: null,
+      updated_at: "2026-11-27T12:41:00+09:00",
+    });
+  });
+
+  it.each([
+    ["date=2026-02-30&meal=lunch", 422],
+    ["date=2026-13-01&meal=lunch", 422],
+    [`date=${DEMO_DATE}&meal=brunch`, 422],
+    ["", 422],
+    [`meal=lunch`, 422],
+    ["date=2026-01-01&meal=lunch", 404],
+  ])("사진 목록 쿼리 판정: ?%s → %i", async (query, status) => {
+    const response = await fetch(new URL(`/api/photos?${query}`, location.origin));
+
+    expect(response.status).toBe(status);
+    if (status === 422) {
+      const body = (await response.json()) as { detail: unknown };
+      expect(Array.isArray(body.detail)).toBe(true);
+    }
+  });
+});
+
+describe("POST /api/photos/:id/retry", () => {
+  it("재시도 202 직후 상태: queued로 커밋·갱신 시각·작업 등록·queued 이벤트 발행·발주 pending", async () => {
+    mockState.reset(NS02_FAILED);
+    installMockRuntime({ stepDelayMs: HOLD_STEP_DELAY_MS });
+    const t0 = photoRow("fx_lunch_NS02")!.updated_at;
+    const { stop, read } = collectEvents();
+
+    const accepted = await retryPhoto("fx_lunch_NS02");
+    stop();
+
+    expect(accepted).toEqual({ photo_id: "fx_lunch_NS02", status: "queued" });
+    expect(photoRow("fx_lunch_NS02")).toMatchObject({
+      status: "queued",
+      stage: null,
+      outcome: null,
+      error: null,
+    });
+    expect(Date.parse(photoRow("fx_lunch_NS02")!.updated_at)).toBeGreaterThan(Date.parse(t0));
+    expect(currentMockRuntime().hasJob("fx_lunch_NS02")).toBe(true);
+    expect(read()).toEqual([
+      {
+        name: "photo.status_changed",
+        data: expect.objectContaining({
+          photo_id: "fx_lunch_NS02",
+          status: "queued",
+          stage: null,
+        }) as unknown,
+      },
+    ]);
+    const order = mockState.get().orders.find((o) => o.meal_order_id === NS02_LUNCH);
+    expect(order?.record_status).toBe("pending");
+  });
+
+  it.each([
+    { name: "done 사진", photoId: "fx_lunch_NS02", status: 409 },
+    { name: "기준 사진", photoId: "fx_lunch_baseline", status: 409 },
+    { name: "없는 사진", photoId: "nope", status: 404 },
+  ])("재시도 $name → $status", async ({ photoId, status }) => {
+    const kind = status === 404 ? "not_found" : "conflict";
+
+    await expectApiError(retryPhoto(photoId), kind, status);
+  });
+
+  it("현재 식후 사진이 아닌 failed 사진(재촬영으로 연결이 바뀜)은 409다", async () => {
+    mockState.reset({
+      ...NS02_FAILED,
+      orders: { [NS02_LUNCH]: { record_status: "failed", post_photo_id: null } },
+    });
+
+    await expectApiError(retryPhoto("fx_lunch_NS02"), "conflict", 409);
+  });
+
+  it.each([
+    { name: "65자", photoId: "a".repeat(65), status: 422 },
+    { name: "64자", photoId: "a".repeat(64), status: 404 },
+  ])(
+    "재시도 경로 ID 길이: $name ID → $status, 사진·이벤트 변화 없음",
+    async ({ photoId, status }) => {
+      const { stop, read } = collectEvents();
+      const before = mockState.get().photos.map((p) => ({ ...p }));
+
+      const response = await fetch(new URL(`/api/photos/${photoId}/retry`, location.origin), {
+        method: "POST",
+      });
+      stop();
+
+      expect(response.status).toBe(status);
+      expect(mockState.get().photos).toEqual(before);
+      expect(read()).toHaveLength(0);
+    },
+  );
+});
+
+describe("전량 기록과 시스템 이벤트", () => {
+  it("전량 기록 뒤 intake.updated(실제 meal_order_id)를 내고 사진 목록에서 빠지며 시연일 기록 수에 한 번만 더해진다", async () => {
+    const id = mealOrderId("NS05", DEMO_DATE, "lunch");
+    const before = (await getIntakeTrend("NS05", 1)).days.at(-1)!;
+    const { stop, read } = collectEvents();
+
+    await recordStaffZero(id, "refused");
+    stop();
+
+    expect(read().map((e) => e.name)).toEqual(["intake.updated"]);
+    expect(read()[0]?.data).toMatchObject({
+      patient_id: "NS05",
+      meal_order_id: id,
+      date: DEMO_DATE,
+    });
+    const rows = await listPhotos(DEMO_DATE, "lunch");
+    expect(rows.some((r) => r.patient_id === "NS05")).toBe(false);
+    const after = (await getIntakeTrend("NS05", 1)).days.at(-1)!;
+    expect(after.recorded_meals).toBe(before.recorded_meals + 1);
   });
 });

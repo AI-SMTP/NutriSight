@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, type ApiErrorKind } from "../../api/provisional";
+import { toApiError, type ApiErrorKind } from "../../api/provisional";
 
 export interface SubmitHandlers<T, R> {
   /** 현재 요청이 성공했을 때(마운트된 동안만) */
@@ -42,7 +42,7 @@ interface SubmissionState {
 const IDLE: SubmissionState = { busy: false, error: null };
 
 function errorKind(error: unknown): ApiErrorKind {
-  return error instanceof ApiError ? error.kind : "server";
+  return toApiError(error).kind;
 }
 
 /**

@@ -12,8 +12,8 @@ import { useState } from "react";
 
 import { mealPlanId, uploadBaseline, type ApiErrorKind, type Meal } from "../../api/provisional";
 import { prepareUpload } from "../../lib/image";
-import { defaultMeal } from "../shared/defaultMeal";
-import { useDemoDate, type DemoDate } from "../shared/useDemoDate";
+import { useDateMealSelection } from "../shared/useDateMealSelection";
+import type { DemoDate } from "../shared/useDemoDate";
 import { useMealQuery, type MealQuery } from "../shared/useMealQuery";
 import { useSubmission, type Submission } from "../shared/useSubmission";
 import {
@@ -37,15 +37,6 @@ const BASELINE_UPLOAD: UploadOptions<BaselineRequest> = {
 async function sendBaseline(request: Readonly<BaselineRequest>) {
   const prepared = await prepareUpload(request.file);
   return uploadBaseline(request.date, request.meal, prepared.blob);
-}
-
-/** 날짜·끼니 선택. 사용자가 날짜를 고르기 전에는 시연일을 쓴다 */
-function useSelection() {
-  const demo = useDemoDate();
-  const [pickedDate, setPickedDate] = useState<string | null>(null);
-  const [meal, setMeal] = useState<Meal>(() => defaultMeal(new Date()));
-  const date = demo.status === "ready" ? (pickedDate ?? demo.date) : null;
-  return { demo, date, meal, setPickedDate, setMeal };
 }
 
 export interface BaselineScreen {
@@ -116,7 +107,7 @@ function baselineActions(ctx: ActionContext): BaselineActions {
 }
 
 export function useBaselineScreen(): BaselineScreen {
-  const { demo, date, meal, setPickedDate, setMeal } = useSelection();
+  const { demo, date, meal, setPickedDate, setMeal } = useDateMealSelection();
   const query = useMealQuery({ date, meal, enabled: demo.status === "ready" });
   const submission = useSubmission();
   const flow = useUploadFlow({ query, submission, date, meal });

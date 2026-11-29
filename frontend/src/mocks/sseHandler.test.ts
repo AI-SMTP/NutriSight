@@ -2,6 +2,7 @@
 // node에는 EventSource가 없어 msw `sse()`가 핸들러를 만들지 못하므로, 생성 전에 대역을 붙인다.
 // 스트림은 EventSource 대신 `accept: text/event-stream` fetch로 직접 읽는다.
 import type { PhotoStatusChangedEvent } from "../api/provisional";
+import type { SystemEvent } from "../api/systemEvents";
 import { createEventBus } from "./eventBus";
 import { server } from "./server";
 import { createEventsHandler, SSE_RETRY_MS } from "./sseHandler";
@@ -85,7 +86,9 @@ describe("createEventsHandler", () => {
 
   it("연결이 끊기면(요청 중단) 버스 구독을 해제한다", async () => {
     const unsubscribe = vi.fn();
-    const bus = { publish: vi.fn(), subscribe: vi.fn(() => unsubscribe) };
+    // 핸들러는 subscribeSystem으로 구독한다. 아래 단언이 쓰는 이름(subscribe)도 같은 대역을 가리킨다.
+    const subscribe = vi.fn(() => unsubscribe);
+    const bus = { publish: vi.fn(), subscribe, subscribeSystem: subscribe };
     server.use(createEventsHandler(bus));
     const controller = new AbortController();
 
@@ -107,6 +110,37 @@ describe("createEventsHandler", () => {
     eventBus.publish(EVENT);
 
     expect(await readFrame(reader)).toContain(`"photo_id":"mock_photo_1"`);
+    await reader.cancel();
+  });
+
+  it("publishSystem한 이벤트를 이름 그대로 event: 줄에 싣는다", async () => {
+    const bus = createEventBus();
+    server.use(createEventsHandler(bus));
+    const response = await openStream();
+    const reader = response.body!.getReader();
+    await readFrame(reader);
+    const events: readonly SystemEvent[] = [
+      {
+        name: "intake.updated",
+        data: {
+          patient_id: "NS03",
+          meal_order_id: "NS03_2026-11-27_lunch",
+          date: "2026-11-27",
+          at: EVENT.at,
+        },
+      },
+      {
+        name: "recommendation.created",
+        data: { recommendation_id: "rec_1", patient_id: "NS03", status: "active", at: EVENT.at },
+      },
+    ];
+
+    for (const event of events) bus.publishSystem(event);
+
+    const frames = await readFrames(reader, events.length);
+    expect(frames).toEqual(
+      events.map((event) => `event:${event.name}\ndata:${JSON.stringify(event.data)}\n\n`),
+    );
     await reader.cancel();
   });
 });

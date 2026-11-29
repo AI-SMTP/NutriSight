@@ -31,13 +31,6 @@
   cursor: pointer;
 }
 
-.roleLink:disabled {
-  border-color: var(--color-line);
-  background: var(--color-bg);
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-}
-
 .name {
   font-weight: 700;
 }

@@ -20,10 +20,23 @@ function parseTokens(css: string): ReadonlyMap<string, string> {
 
 const tokens = parseTokens(tokensCss);
 
-function hexOf(token: string): string {
-  const hex = tokens.get(token);
-  if (hex === undefined) throw new Error(`tokens.css에 --${token}이 없습니다`);
-  return hex;
+// 데스크 화면(③④)의 의미 색 토큰(경고 수준·차트)은 기존 색 토큰이나 `--palette-*` 원색을 var()로 가리킨다.
+// `tokens`(hex로 정의한 기본 색 14개)와 따로, 모든 사용자 정의 속성을 읽어 var() 참조를 끝까지 따라가 hex로 푼다.
+const customProperties: ReadonlyMap<string, string> = new Map(
+  [...tokensCss.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)].map(
+    (m) => [m[1] as string, (m[2] as string).trim()] as const,
+  ),
+);
+
+/** 색 토큰의 hex 값. var() 참조는 끝까지 따라간다 */
+function hexOf(name: string, seen: readonly string[] = []): string {
+  const value = customProperties.get(name);
+  if (value === undefined) throw new Error(`tokens.css에 --${name}이 없습니다`);
+  if (seen.includes(name)) throw new Error(`--${name} 참조가 돌고 있습니다`);
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
+  const ref = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+  if (ref === undefined) throw new Error(`--${name} 값이 hex나 var()가 아닙니다: ${value}`);
+  return hexOf(ref, [...seen, name]);
 }
 
 // sRGB 채널 → 선형값 (WCAG 2.x 상대 휘도 정의)
@@ -52,10 +65,14 @@ function badgePairs(css: string): [string, string, string][] {
   });
 }
 
+// 경고 수준 색(③④)도 글자(배지·문구)로 쓰므로 같은 표면·배경 위에서 검사한다.
 const TEXT_ON_BACKGROUNDS: [string, string, string][] = [
   "color-text",
   "color-text-muted",
   "color-text-subtle",
+  "color-alert-none",
+  "color-alert-caution",
+  "color-alert-warning",
 ].flatMap((fg) =>
   ["color-bg", "color-surface"].map((bg) => [`${fg} / ${bg}`, fg, bg] as [string, string, string]),
 );
@@ -68,6 +85,43 @@ const PAIRS: [string, string, string][] = [
   ["보조 글자 / 보조 배경", "color-accent", "color-accent-soft"],
   ...badgePairs(badgeCss),
 ];
+
+const ALERT_TOKENS = ["color-alert-none", "color-alert-caution", "color-alert-warning"] as const;
+const CHART_TOKENS = [
+  "color-chart-line",
+  "color-chart-baseline",
+  "color-chart-prescription",
+  "color-chart-energy",
+  "color-chart-protein",
+] as const;
+
+// 차트 선은 글자가 아닌 그래픽이라 WCAG 1.4.11 기준 3:1을 표면 위에서 지킨다.
+const MIN_GRAPHIC_CONTRAST = 3;
+
+describe("데스크 화면 토큰", () => {
+  it("PC 본문 최대 너비는 1280px이다", () => {
+    expect(customProperties.get("layout-max-width-desk")).toBe("1280px");
+  });
+
+  it.each([...ALERT_TOKENS, ...CHART_TOKENS])("%s를 hex로 풀 수 있다", (token) => {
+    expect(hexOf(token)).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("경고 수준 색 3종은 서로 다르다", () => {
+    expect(new Set(ALERT_TOKENS.map((token) => hexOf(token))).size).toBe(3);
+  });
+
+  it("섭취 추이의 열량·단백질 선 색은 서로 다르고 처방 표시선 색과도 다르다", () => {
+    const lines = ["color-chart-energy", "color-chart-protein", "color-chart-prescription"];
+    expect(new Set(lines.map((token) => hexOf(token))).size).toBe(3);
+  });
+
+  it.each(CHART_TOKENS)("%s / color-surface 대비가 3:1 이상이다", (token) => {
+    expect(contrast(hexOf(token), hexOf("color-surface"))).toBeGreaterThanOrEqual(
+      MIN_GRAPHIC_CONTRAST,
+    );
+  });
+});
 
 describe("색 대비", () => {
   it("tokens.css에서 색 14개를 읽는다", () => {

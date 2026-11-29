@@ -9,6 +9,7 @@ import { DEMO_DATE } from "./fixtures";
 import { acceptPostPhoto } from "./operations";
 import { installMockRuntime } from "./runtime";
 import { mockState } from "./state";
+import { resetSteady } from "../test/mockReset";
 
 /** 주석을 뺀 소스. 설명 주석의 낱말이 아니라 코드의 참조만 본다 */
 function codeOf(file: string): string {
@@ -21,6 +22,7 @@ let events: PhotoStatusChangedEvent[] = [];
 let unsubscribe: () => void = () => undefined;
 
 beforeEach(() => {
+  resetSteady();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   events = [];
   unsubscribe = eventBus.subscribe((e) => {
