@@ -196,9 +196,9 @@ class ScriptedModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=response)])
 
 
-def thread_config() -> RunnableConfig:
-    """`THREAD_ID` 스레드의 그래프 실행 설정."""
-    return {"configurable": {"thread_id": THREAD_ID}, "recursion_limit": RECURSION_LIMIT}
+def thread_config(thread_id: str = THREAD_ID) -> RunnableConfig:
+    """`thread_id`(기본 `THREAD_ID`) 스레드의 그래프 실행 설정."""
+    return {"configurable": {"thread_id": thread_id}, "recursion_limit": RECURSION_LIMIT}
 
 
 def tool_call_message(*calls: tuple[str, str, dict[str, Any]]) -> AIMessage:

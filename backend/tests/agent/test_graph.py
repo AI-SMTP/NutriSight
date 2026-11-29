@@ -31,6 +31,7 @@ from app.recommender.agent.graph import (
     ModelCallError,
     ModelErrorBoundary,
 )
+from app.recommender.agent.history import checkpoint_messages
 from app.services.fake_patient_data import PATIENT_WITH_TIE
 from tests.agent.support import (
     DRAFT_TOOL,
@@ -258,9 +259,9 @@ async def test_fake_model_edits_again_in_second_turn() -> None:
         messages = await run_turn(FakeChatModel(), make_scope(cards=cards), "카드 수정", saver)
         assert [body(m).get("ok") for m in messages if isinstance(m, ToolMessage)] == [None, True]
 
-    history = await saver.aget(thread_config())
-    assert history is not None
-    all_messages = history["channel_values"]["messages"]
+    saved = await saver.aget_tuple(thread_config())
+    assert saved is not None
+    all_messages = checkpoint_messages(saved)
     ids = [c["id"] for m in all_messages if isinstance(m, AIMessage) for c in m.tool_calls]
     assert len(ids) == len(set(ids)) == 4
 
