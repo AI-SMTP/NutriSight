@@ -70,6 +70,11 @@ class _ImageResponse(BaseModel):
 
 PROMPT_VERSION = "V3"
 
+# Sonnet 5.5는 `thinking` 필드가 없으면 adaptive thinking(기본 effort high)으로 동작하고,
+# `max_tokens`는 thinking과 본문 JSON을 함께 덮는다. 1600에서는 식판 비교 thinking이 길어지면
+# 본문이 끝나기 전에 max_tokens로 끊겼다. SDK의 비스트리밍 상한(약 21k) 아래로 둔다.
+_MAX_TOKENS = 16000
+
 _INSTRUCTIONS = """Estimate how much of each tray slot was eaten. The first photo is the served
 reference and the second is the leftover photo. Match slots by their supplied
 positions. Include every supplied slot ID exactly once. Compare the visible
@@ -232,7 +237,7 @@ class ClaudeIntakeEstimator:
         try:
             response = await self._client.messages.create(
                 model=self._model,
-                max_tokens=1600,
+                max_tokens=_MAX_TOKENS,
                 system=_INSTRUCTIONS,
                 output_config={
                     "format": {"type": "json_schema", "schema": _ImageResponse.model_json_schema()},

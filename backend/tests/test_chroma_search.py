@@ -571,3 +571,58 @@ def test_wiring_selects_chroma_implementation_with_mocked_backend(
     app = create_app(Settings(_env_file=None, guideline_search="chroma"))
 
     assert isinstance(app.state.guideline_search, ChromaGuidelineSearch)
+
+
+def test_open_collection_shares_one_client_across_concurrent_threads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """동시 검색이 같은 버전 디렉터리에 PersistentClient를 겹쳐 만들지 않는다.
+
+    chromadb는 경로별 시스템을 프로세스 전역에서 공유하므로, 여러 스레드가 동시에
+    클라이언트를 만들면 캐시가 깨져 이후 모든 dense 검색이 실패한다.
+    """
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import chromadb
+
+    from app.recommender import chroma_search
+
+    version_dir = tmp_path / "v_fake"
+    version_dir.mkdir()
+    meta = {"embedding_model": "stub-large", "vector_dim": 64}
+    monkeypatch.setattr(
+        chroma_search, "resolve_active_version_dir", lambda _root: (version_dir, meta)
+    )
+
+    state = {"constructed": 0, "active": 0, "max_active": 0}
+    state_lock = threading.Lock()
+
+    class _FakeClient:
+        def __init__(self, *, path: str) -> None:
+            with state_lock:
+                state["constructed"] += 1
+                state["active"] += 1
+                state["max_active"] = max(state["max_active"], state["active"])
+            time.sleep(0.05)
+            with state_lock:
+                state["active"] -= 1
+            self.collection = object()
+
+        def get_collection(self, *, name: str) -> object:
+            return self.collection
+
+    monkeypatch.setattr(chromadb, "PersistentClient", _FakeClient)
+    searcher = ChromaGuidelineSearch(
+        persist_dir=tmp_path,
+        embedding_backend=StubEmbeddingBackend(dim=64),
+        embedding_model="stub-large",
+    )
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _i: searcher._open_active_collection(), range(8)))
+
+    assert state["constructed"] == 1
+    assert state["max_active"] == 1
+    assert all(collection is results[0][0] for collection, _meta in results)

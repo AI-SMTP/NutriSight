@@ -623,3 +623,18 @@ async def test_api_error_exposes_only_sanitized_metadata(estimator, create, requ
     assert "bearer-test-secret" not in (error.error_message or "")
     assert "data:image/jpeg;base64" not in (error.error_message or "")
     create.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_max_tokens_leaves_room_for_default_adaptive_thinking(
+    estimator, create, request_data, payload
+):
+    """Sonnet 5.5는 thinking 필드가 없어도 adaptive thinking을 쓰고 max_tokens가 thinking과
+    본문을 함께 덮으므로, 1600처럼 작은 값이면 JSON이 끝나기 전에 max_tokens로 끊긴다."""
+    create.return_value = reply(json.dumps(payload))
+
+    await estimator.estimate(request_data)
+
+    kwargs = create.await_args.kwargs
+    assert kwargs["max_tokens"] >= 16000
+    assert "thinking" not in kwargs
