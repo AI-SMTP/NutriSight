@@ -4,11 +4,14 @@
  * - 정본: `docs/specs/frontend-shell-upload.md` '임시 API 계약' 표와 그 아래 항목.
  *   필드 이름과 상태 값은 `docs/data-model.md`를 따른다. 이 파일과 참조 문서가 어긋나면 참조 문서를 기준으로 고친다.
  * - 화면·훅은 `fetch`를 직접 부르지 않고 이 파일의 함수만 부른다. 오류는 `ApiError.kind`(상태 코드
- *   기반 분류)로만 판단하고 서버 본문의 `detail`에 의존하지 않는다. 예외는 추천 카드 쓰기의 409로,
- *   `rejectFailedResponseWithReason`이 `detail`(`stale`·`not_editable`)을 `ApiError.reason`에 담는다.
+ *   기반 분류)로만 판단하고 서버 본문의 `detail`에 의존하지 않는다. 예외는 상태 코드별로 허용한 `detail`을
+ *   `ApiError.reason`에 담는 호출이다(`rejectFailedResponseWithReasons`): 추천 카드 쓰기의 409
+ *   (`stale`·`not_editable`, `rejectFailedResponseWithReason`)와 대화 질문의 409(`thread_busy`)·
+ *   503(`shutting_down`)이다. 취소는 어느 단계에서든 `ApiError`로 바꾸지 않고 그대로 올린다(`send`).
  * - 공용 요청 도우미: `send`·`readBody`·`readNullableBody`·`readArrayBody`·`requireArrayFields`·`segment`·
- *   `CALL_OPTIONS`·`REASON_CALL_OPTIONS`·`rejectFailedResponseWithReason`, 조회 옵션 타입 `ReadOptions`.
- * - 화면 ③④의 호출(`patients.ts`·`photos.ts`)도 이 도우미를 쓴다.
+ *   `patientParams`·`callOptions`·`CALL_OPTIONS`·`REASON_CALL_OPTIONS`·`rejectFailedResponseWithReason`·
+ *   `rejectFailedResponseWithReasons`, 조회 옵션 타입 `ReadOptions`.
+ * - 화면 ③④의 호출(`patients.ts`·`photos.ts`)과 대화 호출(`threads.ts`)도 이 도우미를 쓴다.
  * - 함수 본문은 `client.ts`의 `apiClient`(openapi-fetch)를 부르고, 요청·응답 타입은 백엔드 OpenAPI에서
  *   만든 생성 타입(`generated/schema.d.ts`)의 별칭이다. 백엔드 라우터가 바뀌면 `pnpm gen:api`로 다시 만든다.
  *   함수 이름·인자·반환 타입과 `ApiError` 분류는 화면 코드가 기대는 계약이라 그대로 둔다.
@@ -16,6 +19,7 @@
  */
 import type { Middleware } from "openapi-fetch";
 
+import { isAbortError } from "./abort";
 import { apiClient } from "./client";
 import type { components } from "./generated/schema";
 
@@ -94,19 +98,22 @@ export type ApiErrorKind =
 /** 추천 카드 쓰기 409의 원인 (`patient-recommendation-api.md` 오류 표의 `detail`) */
 export type ConflictReason = "stale" | "not_editable";
 
-/** `ApiError` 생성 옵션. `reason`은 409 본문에서 읽은 원인이다 */
+/** 실패 본문 `detail`에서 읽는 원인. 추천 카드 쓰기 409와 대화 질문 409(`thread_busy`)·503(`shutting_down`) */
+export type ApiErrorReason = ConflictReason | "thread_busy" | "shutting_down";
+
+/** `ApiError` 생성 옵션. `reason`은 실패 본문에서 읽은 원인이다 */
 export interface ApiErrorOptions extends ErrorOptions {
-  reason?: ConflictReason;
+  reason?: ApiErrorReason;
 }
 
 /**
  * 호출 실패. `status`는 서버가 응답했을 때만 있다(`network`에는 없다).
- * `reason`은 `rejectFailedResponseWithReason`을 쓰는 호출의 409에만 있다.
+ * `reason`은 `rejectFailedResponseWithReasons`로 만든 미들웨어를 쓰는 호출의, 원인을 허용한 상태 코드에만 있다.
  */
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status?: number;
-  readonly reason?: ConflictReason;
+  readonly reason?: ApiErrorReason;
 
   constructor(kind: ApiErrorKind, status?: number, options?: ApiErrorOptions) {
     super(
@@ -169,67 +176,85 @@ export function segment<T extends string>(value: T): T {
   return value;
 }
 
-/**
- * 실패 응답을 본문을 읽기 전에 상태 코드로 분류해 던진다. openapi-fetch는 실패 본문을 `response.text()`로
- * 읽는데, 그 단계에서 본문이 끊기면 상태 코드를 받고도 `network`로 분류되기 때문이다. 본문은 쓰지 않으므로 버린다.
- */
-const rejectFailedResponse: Middleware = {
-  onResponse({ response }) {
-    if (response.ok) return undefined;
-    rejectByStatus(response);
-  },
-};
-
-/** 실패 응답의 본문을 버리고 상태 코드로 분류한 `ApiError`를 던진다 */
-function rejectByStatus(response: Response): never {
-  response.body?.cancel().catch(() => undefined);
-  throw new ApiError(STATUS_KINDS.get(response.status) ?? "server", response.status);
+/** 환자 경로 `/api/patients/{patient_id}...`의 경로 인자 */
+export function patientParams(patientId: string): { path: { patient_id: string } } {
+  return { path: { patient_id: segment(patientId) } };
 }
 
-const CONFLICT_REASONS: ReadonlySet<string> = new Set<ConflictReason>(["stale", "not_editable"]);
+/** 실패 응답의 본문을 버리고 상태 코드로 분류한 `ApiError`(원인이 있으면 `reason`)를 던진다 */
+function rejectByStatus(response: Response, reason?: ApiErrorReason): never {
+  response.body?.cancel().catch(() => undefined);
+  throw new ApiError(STATUS_KINDS.get(response.status) ?? "server", response.status, { reason });
+}
 
-/** 409 본문 JSON의 `detail`이 알려진 원인 문자열이면 돌려준다. 본문을 읽지 못하면 `undefined`다 */
-async function readConflictReason(response: Response): Promise<ConflictReason | undefined> {
+/** 상태 코드 → 그 상태 코드의 본문 `detail`로 허용하는 원인 목록 */
+export type ReasonsByStatus = Readonly<Partial<Record<number, readonly ApiErrorReason[]>>>;
+
+/**
+ * 실패 본문 JSON의 `detail`이 허용 원인이면 돌려준다. 본문을 읽지 못하면(깨진 JSON·끊긴 본문) `undefined`다.
+ * 읽는 중 취소(`name === "AbortError"`)는 삼키지 않고 그대로 던진다. 삼키면 원인 없는 `ApiError`가 되어
+ * 호출자가 취소를 실패로 보게 된다. 사유가 `AbortError`가 아닌 취소는 `send`가 `signal`로 가려낸다.
+ */
+async function readReason(
+  response: Response,
+  allowed: readonly ApiErrorReason[],
+): Promise<ApiErrorReason | undefined> {
   let body: unknown;
   try {
     body = await response.json();
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
     return undefined;
   }
   if (typeof body !== "object" || body === null || !("detail" in body)) return undefined;
   const { detail } = body;
-  return typeof detail === "string" && CONFLICT_REASONS.has(detail)
-    ? (detail as ConflictReason)
-    : undefined;
+  return allowed.find((reason) => reason === detail);
 }
 
 /**
- * `rejectFailedResponse`의 변형. 409이면 본문 `detail`(`stale`·`not_editable`)을 `reason`에 담고,
- * 본문을 읽지 못하거나 다른 값이면 `reason` 없이 `conflict`로 던진다. 409가 아닌 실패는 같게 분류한다.
+ * 실패 응답 미들웨어를 만든다. 실패 응답은 openapi-fetch가 본문을 읽기 전에 상태 코드로 분류해 던진다
+ * (openapi-fetch는 실패 본문을 `response.text()`로 읽는데, 그 단계에서 본문이 끊기면 상태 코드를 받고도
+ * `network`로 분류되기 때문이다). `reasons`에 있는 상태 코드이면 본문 `detail`이 허용 원인일 때 `reason`에
+ * 담고, 본문을 읽지 못하거나 다른 값이면 `reason` 없이 던진다. 그 밖의 실패는 본문을 읽지 않고 버린다.
+ * `kind`는 어느 경우든 상태 코드 분류다.
  */
-export const rejectFailedResponseWithReason: Middleware = {
-  async onResponse({ response }) {
-    if (response.ok) return undefined;
-    if (response.status !== 409) rejectByStatus(response);
-    const reason = await readConflictReason(response);
-    throw new ApiError("conflict", response.status, { reason });
-  },
-};
+export function rejectFailedResponseWithReasons(reasons: ReasonsByStatus): Middleware {
+  return {
+    async onResponse({ response }) {
+      if (response.ok) return undefined;
+      const allowed = reasons[response.status];
+      if (allowed === undefined) rejectByStatus(response);
+      rejectByStatus(response, await readReason(response, allowed));
+    },
+  };
+}
+
+/** 추천 카드 쓰기 409의 허용 원인 */
+const RECOMMENDATION_REASONS: ReasonsByStatus = { 409: ["stale", "not_editable"] };
 
 /**
- * 모든 호출에 붙이는 옵션. 성공 본문은 읽지 않은 채(`parseAs: "stream"`) 받아 `readBody`가 읽고 검사하며,
- * 실패 응답은 `rejectFailedResponse`가 분류한다.
+ * 추천 카드 쓰기의 실패 미들웨어. 409이면 본문 `detail`(`stale`·`not_editable`)을 `reason`에 담고,
+ * 본문을 읽지 못하거나 다른 값이면 `reason` 없이 `conflict`로 던진다. 409가 아닌 실패는 같게 분류한다.
  */
-export const CALL_OPTIONS: { parseAs: "stream"; middleware: Middleware[] } = {
-  parseAs: "stream",
-  middleware: [rejectFailedResponse],
-};
+export const rejectFailedResponseWithReason: Middleware =
+  rejectFailedResponseWithReasons(RECOMMENDATION_REASONS);
+
+/**
+ * 호출 옵션을 만든다. 성공 본문은 읽지 않은 채(`parseAs: "stream"`) 받아 `readBody`가 읽고 검사하며,
+ * 실패 응답은 `rejectFailedResponseWithReasons(reasons)`가 분류한다.
+ */
+export function callOptions(reasons: ReasonsByStatus = {}): {
+  parseAs: "stream";
+  middleware: Middleware[];
+} {
+  return { parseAs: "stream", middleware: [rejectFailedResponseWithReasons(reasons)] };
+}
+
+/** 모든 호출에 붙이는 옵션. 실패 응답은 상태 코드로만 분류한다 */
+export const CALL_OPTIONS = callOptions();
 
 /** 추천 카드 쓰기 호출 옵션. `CALL_OPTIONS`와 같되 409 본문의 `detail`을 `reason`으로 읽는다 */
-export const REASON_CALL_OPTIONS: { parseAs: "stream"; middleware: Middleware[] } = {
-  ...CALL_OPTIONS,
-  middleware: [rejectFailedResponseWithReason],
-};
+export const REASON_CALL_OPTIONS = callOptions(RECOMMENDATION_REASONS);
 
 /** 조회 함수 옵션. `signal`로 요청을 취소한다 */
 export interface ReadOptions {
@@ -237,8 +262,9 @@ export interface ReadOptions {
 }
 
 /**
- * `apiClient` 호출을 실행하고 네트워크 오류를 `ApiError`로 바꾼다. 상태 코드 분류(`ApiError`)와
- * 취소(abort)는 그대로 다시 던진다.
+ * `apiClient` 호출을 실행하고 네트워크 오류를 `ApiError`로 바꾼다. 상태 코드 분류(`ApiError`)는 그대로
+ * 다시 던진다. `signal`이 취소됐으면 어느 단계의 실패든(오류 본문 읽기 중 만들어진 `ApiError` 포함)
+ * 취소 사유(`signal.reason`)를 던진다.
  */
 export async function send(
   request: () => Promise<{ response: Response }>,
@@ -248,7 +274,8 @@ export async function send(
     const { response } = await request();
     return response;
   } catch (err) {
-    if (err instanceof ApiError || signal?.aborted) throw err;
+    if (signal?.aborted) throw signal.reason ?? err;
+    if (err instanceof ApiError) throw err;
     throw new ApiError("network", undefined, { cause: err });
   }
 }

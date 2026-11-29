@@ -10,6 +10,8 @@
  */
 import { createParser } from "eventsource-parser";
 
+import { isAbortError } from "./abort";
+
 /** `token`: 답변 글자 조각 */
 export interface TokenEvent {
   text: string;
@@ -103,12 +105,6 @@ export function parseChatEvent(name: string, data: string): ChatEvent | null {
   }
   // 필드 모양은 위에서 `EVENT_FIELDS[name]`으로 확인했다. 이름과 데이터의 짝은 타입 검사기가 따라가지 못해 단언한다.
   return { name, data: picked } as unknown as ChatEvent;
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" && error !== null && "name" in error && error.name === "AbortError"
-  );
 }
 
 /** 취소 신호의 이유가 `AbortError`면 그대로, 아니면 새 `AbortError`를 돌려준다 */

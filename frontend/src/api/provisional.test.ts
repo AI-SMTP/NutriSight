@@ -4,7 +4,8 @@ import { delay, http, HttpResponse, type HttpResponseResolver } from "msw";
 
 import { orderBadge, type OrderStatusInput } from "../lib/mealStatus";
 import { server } from "../mocks/server";
-import { expectApiError, jpegBlob } from "../test/apiError";
+import { expectAbortError, expectApiError, jpegBlob } from "../test/apiError";
+import { abortAfterHeaders, openBody } from "../test/heldBody";
 import { useNodeFileForMultipart } from "../test/nodeFile";
 import { apiClient } from "./client";
 import type { components } from "./generated/schema";
@@ -18,12 +19,14 @@ import {
   readBody,
   recordStaffZero,
   REASON_CALL_OPTIONS,
+  rejectFailedResponseWithReasons,
   segment,
   send,
   toApiError,
   uploadBaseline,
   uploadPostPhoto,
   type ApiErrorKind,
+  type ApiErrorReason,
   type BaselinePhoto,
   type ConflictReason,
   type Meal,
@@ -701,9 +704,21 @@ describe("ApiError reason", () => {
     expect(error.status).toBe(409);
   });
 
-  it("reason 타입은 stale·not_editable 두 값이다", () => {
+  it("추천 카드 원인 타입은 stale·not_editable 두 값이다", () => {
     expectTypeOf<ConflictReason>().toEqualTypeOf<"stale" | "not_editable">();
-    expectTypeOf<ApiError["reason"]>().toEqualTypeOf<ConflictReason | undefined>();
+  });
+
+  it("reason 타입은 추천 카드 원인에 대화 질문의 thread_busy·shutting_down을 더한 것이다", () => {
+    expectTypeOf<ApiErrorReason>().toEqualTypeOf<
+      ConflictReason | "thread_busy" | "shutting_down"
+    >();
+    expectTypeOf<ApiError["reason"]>().toEqualTypeOf<ApiErrorReason | undefined>();
+  });
+
+  it("options로 대화 질문 원인도 받아 담는다", () => {
+    const error = new ApiError("server", 503, { reason: "shutting_down" });
+
+    expect(error).toMatchObject({ kind: "server", status: 503, reason: "shutting_down" });
   });
 });
 
@@ -765,6 +780,10 @@ describe("공용 요청 도우미 export", () => {
 
   it.each([
     ["그 밖의 문자열", () => HttpResponse.json({ detail: "busy" }, { status: 409 })],
+    [
+      "대화 질문 원인 thread_busy",
+      () => HttpResponse.json({ detail: "thread_busy" }, { status: 409 }),
+    ],
     ["깨진 JSON", () => HttpResponse.text("{", { status: 409 })],
   ])("rejectFailedResponseWithReason은 %s이면 reason 없이 conflict다", async (_label, resolver) => {
     server.use(http.get("/api/meta", resolver));
@@ -790,6 +809,100 @@ describe("공용 요청 도우미 export", () => {
     server.use(http.get("/api/meta", () => HttpResponse.json({ demo_date: DATE })));
 
     const response = await callWithReason();
+
+    await expect(readBody<MetaResponse>(response, ["demo_date"])).resolves.toEqual({
+      demo_date: DATE,
+    });
+  });
+});
+
+describe("rejectFailedResponseWithReasons", () => {
+  const chatReasons = rejectFailedResponseWithReasons({
+    409: ["thread_busy"],
+    503: ["shutting_down"],
+  });
+
+  /** 상태 코드별 허용 원인 미들웨어를 붙여 GET /api/meta를 부른다 */
+  function callWithReasons(signal?: AbortSignal): Promise<Response> {
+    return send(
+      () => apiClient.GET("/api/meta", { signal, parseAs: "stream", middleware: [chatReasons] }),
+      signal,
+    );
+  }
+
+  it.each([
+    [409, "conflict", "thread_busy"],
+    [503, "server", "shutting_down"],
+  ] as const)("%i 본문 detail이 허용 원인이면 reason에 담는다", async (status, kind, detail) => {
+    server.use(http.get("/api/meta", () => HttpResponse.json({ detail }, { status })));
+
+    const error = await expectApiError(callWithReasons(), kind, status);
+
+    expect(error.reason).toBe(detail);
+  });
+
+  it.each([
+    [
+      "다른 상태 코드의 원인",
+      409,
+      "conflict",
+      () => HttpResponse.json({ detail: "shutting_down" }, { status: 409 }),
+    ],
+    [
+      "추천 카드 원인",
+      409,
+      "conflict",
+      () => HttpResponse.json({ detail: "stale" }, { status: 409 }),
+    ],
+    ["detail 없음", 503, "server", () => HttpResponse.json({}, { status: 503 })],
+    ["깨진 본문", 503, "server", () => HttpResponse.text("{", { status: 503 })],
+    [
+      "허용 원인이 없는 상태 코드",
+      404,
+      "not_found",
+      () => HttpResponse.json({ detail: "thread_busy" }, { status: 404 }),
+    ],
+  ] as const)("%s이면 reason 없이 상태 코드로 분류한다", async (_label, status, kind, resolver) => {
+    server.use(http.get("/api/meta", resolver));
+
+    const error = await expectApiError(callWithReasons(), kind, status);
+
+    expect(error.reason).toBeUndefined();
+  });
+
+  /** 409 헤더는 바로 보내고 본문은 원인 문자열을 닫기 전에서 붙잡아 둔 뒤, 본문 읽기 중에 취소한다 */
+  function abortDuringErrorBody(abortReason?: unknown): Promise<unknown> {
+    server.use(
+      http.get(
+        "/api/meta",
+        () =>
+          new HttpResponse(openBody('{"detail":"thread_busy'), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+    const controller = new AbortController();
+    return abortAfterHeaders(() => callWithReasons(controller.signal), controller, abortReason);
+  }
+
+  it("오류 본문을 읽는 중에 취소하면 원인 없는 ApiError가 아니라 AbortError를 던진다", async () => {
+    expectAbortError(await abortDuringErrorBody());
+  });
+
+  it("AbortError가 아닌 사유로 취소해도 오류 본문 읽기 실패를 원인 없는 ApiError로 바꾸지 않는다", async () => {
+    const abortReason = new Error("화면 이탈");
+
+    const error = await abortDuringErrorBody(abortReason);
+
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(error).toBe(abortReason);
+  });
+
+  it("성공 응답을 그대로 넘긴다", async () => {
+    server.use(http.get("/api/meta", () => HttpResponse.json({ demo_date: DATE })));
+
+    const response = await callWithReasons();
 
     await expect(readBody<MetaResponse>(response, ["demo_date"])).resolves.toEqual({
       demo_date: DATE,
