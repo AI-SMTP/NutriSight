@@ -6,12 +6,12 @@ export function jpegBlob(): Blob {
   return new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
 }
 
-/** 실패해야 하는 호출의 ApiError(kind·status)를 확인한다 */
+/** 실패해야 하는 호출의 ApiError(kind·status)를 확인하고 그 오류를 돌려준다 */
 export async function expectApiError(
   promise: Promise<unknown>,
   kind: ApiErrorKind,
   status?: number,
-): Promise<void> {
+): Promise<ApiError> {
   const error = await promise.then(
     () => {
       throw new Error("예외가 나야 한다");
@@ -20,4 +20,5 @@ export async function expectApiError(
   );
   expect(error).toBeInstanceOf(ApiError);
   expect(error).toMatchObject({ kind, status });
+  return error as ApiError;
 }

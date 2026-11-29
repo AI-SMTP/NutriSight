@@ -10,14 +10,20 @@ import { apiClient } from "./client";
 import type { components } from "./generated/schema";
 import {
   ApiError,
+  CALL_OPTIONS,
   getMeal,
   getMeta,
   mealPlanId,
+  readBody,
   recordStaffZero,
+  REASON_CALL_OPTIONS,
+  segment,
+  send,
   uploadBaseline,
   uploadPostPhoto,
   type ApiErrorKind,
   type BaselinePhoto,
+  type ConflictReason,
   type Meal,
   type MealDetail,
   type MealOrderSummary,
@@ -655,5 +661,119 @@ describe("타입 호환", () => {
 
     expect(orderBadge(input).kind).toBe("not_recorded");
     expect(orderBadge(summary).kind).toBe("not_recorded");
+  });
+});
+
+describe("ApiError reason", () => {
+  it("기존 생성자 호출은 reason이 없다", () => {
+    const cause = new Error("원인");
+    const error = new ApiError("conflict", 409, { cause });
+
+    expect(error.reason).toBeUndefined();
+    expect(error.cause).toBe(cause);
+    expect(error.message).toBe("API 오류: conflict (HTTP 409)");
+  });
+
+  it("options로 reason을 받아 담는다", () => {
+    const error = new ApiError("conflict", 409, { reason: "not_editable" });
+
+    expect(error.reason).toBe("not_editable");
+    expect(error.kind).toBe("conflict");
+    expect(error.status).toBe(409);
+  });
+
+  it("reason 타입은 stale·not_editable 두 값이다", () => {
+    expectTypeOf<ConflictReason>().toEqualTypeOf<"stale" | "not_editable">();
+    expectTypeOf<ApiError["reason"]>().toEqualTypeOf<ConflictReason | undefined>();
+  });
+});
+
+describe("공용 요청 도우미 export", () => {
+  /** reason 미들웨어를 붙여 GET /api/meta를 부른다 */
+  function callWithReason(): Promise<Response> {
+    return send(() => apiClient.GET("/api/meta", { ...REASON_CALL_OPTIONS }));
+  }
+
+  it("send·readBody·CALL_OPTIONS로 호출하고 본문을 읽는다", async () => {
+    server.use(http.get("/api/meta", () => HttpResponse.json({ demo_date: DATE })));
+
+    const response = await send(() => apiClient.GET("/api/meta", { ...CALL_OPTIONS }));
+
+    await expect(readBody<MetaResponse>(response, ["demo_date"])).resolves.toEqual({
+      demo_date: DATE,
+    });
+  });
+
+  it("CALL_OPTIONS의 미들웨어는 409 detail을 reason에 담지 않는다", async () => {
+    server.use(
+      http.get("/api/meta", () => HttpResponse.json({ detail: "stale" }, { status: 409 })),
+    );
+
+    const error = await send(() => apiClient.GET("/api/meta", { ...CALL_OPTIONS })).catch(
+      (err: unknown) => err,
+    );
+
+    expect(error).toMatchObject({ kind: "conflict", status: 409 });
+    expect((error as ApiError).reason).toBeUndefined();
+  });
+
+  it("segment는 . ·..이 아닌 값을 그대로 돌려준다", () => {
+    expect(segment("NS03")).toBe("NS03");
+  });
+
+  it.each([".", ".."])("segment는 %s을 invalid ApiError로 막는다", (bad) => {
+    let error: unknown;
+    try {
+      segment(bad);
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ kind: "invalid" });
+  });
+
+  it.each(["stale", "not_editable"] as const)(
+    "rejectFailedResponseWithReason은 409 detail %s를 reason에 담는다",
+    async (detail) => {
+      server.use(http.get("/api/meta", () => HttpResponse.json({ detail }, { status: 409 })));
+
+      const error = await callWithReason().catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ kind: "conflict", status: 409, reason: detail });
+    },
+  );
+
+  it.each([
+    ["그 밖의 문자열", () => HttpResponse.json({ detail: "busy" }, { status: 409 })],
+    ["깨진 JSON", () => HttpResponse.text("{", { status: 409 })],
+  ])("rejectFailedResponseWithReason은 %s이면 reason 없이 conflict다", async (_label, resolver) => {
+    server.use(http.get("/api/meta", resolver));
+
+    const error = await callWithReason().catch((err: unknown) => err);
+
+    expect(error).toMatchObject({ kind: "conflict", status: 409 });
+    expect((error as ApiError).reason).toBeUndefined();
+  });
+
+  it("rejectFailedResponseWithReason은 409가 아닌 실패를 상태 코드로 분류한다", async () => {
+    server.use(
+      http.get("/api/meta", () => HttpResponse.json({ detail: "stale" }, { status: 404 })),
+    );
+
+    const error = await callWithReason().catch((err: unknown) => err);
+
+    expect(error).toMatchObject({ kind: "not_found", status: 404 });
+    expect((error as ApiError).reason).toBeUndefined();
+  });
+
+  it("rejectFailedResponseWithReason은 성공 응답을 그대로 넘긴다", async () => {
+    server.use(http.get("/api/meta", () => HttpResponse.json({ demo_date: DATE })));
+
+    const response = await callWithReason();
+
+    await expect(readBody<MetaResponse>(response, ["demo_date"])).resolves.toEqual({
+      demo_date: DATE,
+    });
   });
 });
