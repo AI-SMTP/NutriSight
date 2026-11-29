@@ -51,7 +51,7 @@ backend/tests/agent/                   도구·그래프·스트림·복구·요
 
 의존성(`backend/pyproject.toml`, 버전 고정): `langchain==1.5.2`, `langchain-anthropic==1.7.13`, `langgraph==1.2.24`, `langgraph-checkpoint-sqlite==3.1.3`.
 
-계층: `recommender/agent/`는 포트(`PatientDataPort`, `GuidelineSearch`)와 이 패키지가 정의하는 `ChatCards`, 도메인 타입만 쓰고 DB·FastAPI를 import하지 않는다. `services/chat.py`가 런타임·저장소와 그래프를 잇고, 라우터는 서비스만 부른다.
+계층: `recommender/agent/`는 포트(`PatientDataPort`, `GuidelineSearch`)와 이 패키지가 정의하는 `ChatCards`, 도메인 타입만 쓰고 DB·FastAPI를 import하지 않는다. `services/chat.py`가 런타임·저장소와 그래프를 잇고, 라우터는 서비스만 부른다. 예외: `GET /api/threads/{id}/messages`는 라우터가 `ChatDeps`의 체크포인터와 `recommender/agent/history`의 순수 함수(`checkpoint_messages`, `visible_messages`)를 직접 쓴다(DB는 쓰지 않음). 서비스 함수로 옮기는 것은 후속 과제로 제안한다.
 
 ### 스레드와 메시지 저장
 
@@ -275,7 +275,14 @@ R2 판정:
 | 2 | `ANTHROPIC_API_KEY` 없음(안내 후 종료) |
 | 3 | 실패는 없고 미검증이 있음 |
 
-`ANTHROPIC_PROXY`가 있으면(모델의 `client`·`async_client` 필드가 이미 차 있는 경우 포함) 요청 기록용 전송을 넣을 수 없으므로 실행을 거부하고 필드 이름만 알린 뒤 종료 코드 1로 끝난다. 예외 문자열에는 키·요청 본문이 섞일 수 있어 traceback 대신 예외 종류만 출력한다. 판정 함수는 `scripts.agent_risk_judge`에 있고 네트워크를 쓰지 않는다. 실제 키로 실행한 결과를 이슈 #6에 남기는 일은 키를 가진 사람이 한다(현재 결과 없음).
+`ANTHROPIC_PROXY`가 있으면(모델의 `client`·`async_client` 필드가 이미 차 있는 경우 포함) 요청 기록용 전송을 넣을 수 없으므로 실행을 거부하고 필드 이름만 알린 뒤 종료 코드 1로 끝난다. 예외 문자열에는 키·요청 본문이 섞일 수 있어 traceback 대신 예외 종류만 출력한다. 판정 함수는 `scripts.agent_risk_judge`에 있고 네트워크를 쓰지 않는다. 2026-11-29 실제 키로 실행한 결과는 모두 통과다(종료 코드 0). 결과 표를 이슈 #6에 남기는 것을 제안한다.
+
+| 확인 | 결과 | 모델 | effort | 입력/출력 토큰 | thinking 받음/다시 실림 |
+| --- | --- | --- | --- | --- | --- |
+| R1 구조화 출력 | 통과 | claude-opus-5-5 | medium | 11,486 / 1,561 | 2 / 1 |
+| R2 thinking 왕복 | 통과 | claude-opus-5-5 | medium | 38,713 / 4,578 | 5 / 4 |
+
+패키지: langchain 1.5.2, langchain-anthropic 1.7.13, langgraph 1.2.24, anthropic 2.14.0. R2에서 다시 실리지 않은 1개는 마지막 응답의 것이라 뒤 요청이 없었다. 미검증이 없어 `effort=high` 재실행은 일어나지 않았다.
 
 ## 구현 중 스펙과 달라진 점 (계획의 제안 D1~D10 중 코드에 남은 것)
 
@@ -308,6 +315,9 @@ R2 판정:
 - 가이드라인 근거는 `GuidelineSearch` 계약 그대로이며 대화가 만든 항목의 근거는 역추적 검증하지 않는다(`resolve_evidence`는 별도 이슈). 화면이 이를 공식 근거로 보일지는 그 이슈와 함께 정하는 것을 제안한다.
 - `PATIENT_DATA=fake`로 띄우면 요약은 Fake, 카드는 `app.db`에서 읽는다(화면 API와 같은 기존 한계).
 - `PatientDataPort.update_recommendation`을 부르는 실행 경로가 없다. 포트에 낙관적 잠금을 더할지 메서드를 정리할지는 실제 카드 생성기 전환 때 정하는 것을 제안한다.
-- 기본 모델 `claude-opus-5-5`를 비용·지연 때문에 `claude-sonnet-5-5`로 바꿀지는 R1·R2 결과를 보고 팀이 정하는 것을 제안한다.
-- 실제 키로 R1·R2를 실행한 결과가 아직 없다. 이슈 #6은 결과가 남을 때까지 열어 두는 것을 제안한다.
+- 기본 모델 `claude-opus-5-5`로 R1·R2가 통과했다. 비용·지연 때문에 `claude-sonnet-5-5`로 바꿀지는 팀이 정하는 것을 제안한다(바꾸면 확인 스크립트를 다시 실행한다).
+- 대화가 만든 항목의 근거(`doc_id`, `section`)는 길이만 검사한다. 같은 스레드에서 `search_guidelines`가 실제로 돌려준 근거인지는 확인하지 않아, 모델이 조회하지 않은 근거도 카드에 저장될 수 있다.
+- 대화는 의사 항목(`added_by=doctor`)을 지울 수 없지만 `item_id`가 같으면 본문(제목·내용·기간·재평가일)은 고칠 수 있다. 본문 수정을 막을지, 수정 표시를 남길지는 팀이 정하는 것을 제안한다.
+- 상한은 스레드당 실행 하나, 턴 시간, 단계 수(20)뿐이다. 서로 다른 스레드의 동시 턴 수, 스레드 수, 대화 길이, 한 응답 안의 병렬 도구 호출 수에는 상한이 없어 실제 모델의 호출 비용이 늘 수 있다.
+- 매 턴 복구 단계가 체크포인트를 하나 더 쓰고 체크포인트마다 메시지 전체를 저장해 `checkpoints.db`가 계속 커진다. 정리는 리셋(`uv run python -m scripts.seed`)뿐이다.
 - `PR #27`의 `backend/app/agent_preview/`는 이 토픽이 import하지도 고치지도 않는다.
