@@ -27,7 +27,7 @@ export const NO_ALERT_LABEL = "판정 없음";
 /** 경고 배지 색. 판정 없음은 회색이다 */
 const ALERT_LEVEL_TONES: Readonly<Record<AlertLevel, BadgeTone>> = {
   none: "primary",
-  caution: "accent",
+  caution: "caution",
   warning: "danger",
 };
 

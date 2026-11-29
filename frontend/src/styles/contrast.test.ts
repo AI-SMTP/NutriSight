@@ -138,9 +138,16 @@ describe("색 대비", () => {
     expect(tokens.size).toBe(14);
   });
 
-  it("Badge.module.css에서 회색(neutral)을 포함한 tone 4개를 읽는다", () => {
+  it("Badge.module.css에서 회색(neutral)을 포함한 tone 6개를 읽는다", () => {
     const names = badgePairs(badgeCss).map(([name]) => name);
-    expect(names).toEqual(["badge.neutral", "badge.primary", "badge.danger", "badge.accent"]);
+    expect(names).toEqual([
+      "badge.neutral",
+      "badge.primary",
+      "badge.danger",
+      "badge.accent",
+      "badge.caution",
+      "badge.outline",
+    ]);
   });
 
   it("검증식이 흑백 21:1, 같은 색 1:1을 낸다", () => {

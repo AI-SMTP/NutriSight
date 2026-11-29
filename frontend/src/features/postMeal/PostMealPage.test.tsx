@@ -76,6 +76,16 @@ describe("화면 ② 환자 목록과 업로드 현황", () => {
     expect(orderSummary()).toHaveTextContent(/^완료 4 \/ 9 · 금식 1$/);
   });
 
+  it("'미기록' 배지는 outline tone이고 '처리 중' 배지(accent)와 tone이 다르다", async () => {
+    renderRoute("/post-meal");
+    await waitForOrders();
+
+    expect(badgeOf("NS03")).toHaveTextContent("미기록");
+    expect(badgeOf("NS03")).toHaveAttribute("data-tone", "outline");
+    expect(badgeOf("NS04")).toHaveTextContent(/^처리 중$/);
+    expect(badgeOf("NS04")).toHaveAttribute("data-tone", "accent");
+  });
+
   it("환자 항목·사진 입력 라벨·업로드 버튼은 공용 컴포넌트(터치 크기 적용)로 그린다", async () => {
     renderRoute("/post-meal");
     await waitForOrders();

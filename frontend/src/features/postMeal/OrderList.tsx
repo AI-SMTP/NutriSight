@@ -22,7 +22,7 @@ const BADGE_TONES: Readonly<Record<BadgeKind, BadgeTone>> = {
   retake: "danger",
   waiting_baseline: "accent",
   processing: "accent",
-  not_recorded: "accent",
+  not_recorded: "outline",
 };
 
 export interface OrderListProps {

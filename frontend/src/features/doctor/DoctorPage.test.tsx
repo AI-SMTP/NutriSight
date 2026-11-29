@@ -65,6 +65,16 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS03")).not.toHaveAttribute("aria-current");
   });
 
+  it("'주의' 경고 배지는 caution tone이고 추천 카드의 'AI 제안' 배지(accent)와 tone이 다르다", async () => {
+    renderRoute("/doctor/NS10");
+    await waitForDoctorReady();
+
+    const caution = within(patientLink("NS03")).getByText("주의");
+    const aiBadge = within(region("추천 카드")).getAllByText("AI 제안")[0]!;
+    expect(caution).toHaveAttribute("data-tone", "caution");
+    expect(aiBadge).toHaveAttribute("data-tone", "accent");
+  });
+
   it("행을 누르면 그 환자의 대시보드로 바뀐다", async () => {
     const user = userEvent.setup();
     renderRoute("/doctor");
@@ -76,6 +86,10 @@ describe("화면 ③ 환자 목록", () => {
     expect(patientLink("NS03")).toHaveAttribute("aria-current", "page");
     expect(within(region("요약")).getByRole("heading", { name: /NS03/ })).toBeInTheDocument();
     expect(alertValue("수준")).toBe("주의");
+    expect(within(region("섭취 부족 위험")).getByText("주의")).toHaveAttribute(
+      "data-tone",
+      "caution",
+    );
   });
 
   it("본문은 '환자 정보' 영역이고 환자 패널은 그 안에, 환자 목록·대화 영역은 그 밖에 있다", async () => {
