@@ -244,6 +244,34 @@ class PrescriptionOut(_ViewModel):
     status: Literal["confirmed"]
 
 
+# 대화 스레드 (대화 스펙 3.3) ----------------------------------------------------
+
+
+class ThreadOut(_ViewModel):
+    """대화 스레드 한 건. `created_at`은 저장 문자열 그대로, `title`은 첫 질문 전 null이다."""
+
+    thread_id: str
+    patient_id: str
+    created_at: str
+    title: str | None
+
+
+class MessageOut(_ViewModel):
+    """화면에 보이는 메시지 하나: 질문(`user`) 또는 본문 있는 답변(`assistant`)."""
+
+    role: Literal["user", "assistant"]
+    text: str
+
+
+class ThreadMessagesOut(_ViewModel):
+    """스레드의 지난 메시지. `running`은 이 스레드에 실행 중인 턴이 있는가다."""
+
+    thread_id: str
+    patient_id: str
+    running: bool
+    messages: list[MessageOut]
+
+
 # 요청 ----------------------------------------------------------------------
 
 
