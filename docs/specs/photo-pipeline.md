@@ -203,8 +203,8 @@ frontend/               playwright.real.config.ts, tests/e2e-real/
 **처리 단계** (`process_photo`)
 
 1. **claim** (쓰기): 현재 식후 사진이고 `queued`일 때만 `analyzing`, `stage = intake`, `error = NULL`로 바꾸고 토큰과 작업 맥락(발주·환자·날짜, 사진 경로, 배식 칸 `SlotSpec`)을 돌려준다. 기준 사진이 없으면 `waiting_baseline`으로 바꾸고 끝낸다.
-2. **섭취 추정**: 먼저 사진 경로를 `VAR_DIR`에 붙여 `resolve()`한 값이 `photos_dir` 안인지와 파일 존재를 확인하며, 어긋나면 파일을 열지 않고 `intake` 실패다. 그다음 `asyncio.wait_for(estimator.estimate(request), INTAKE_TIMEOUT_S)`. `EstimationError`·시간 초과면 `INTAKE_AUTO_RETRIES`회까지 다시 부른다. 그래도 실패하면 `failed`(`stage = intake`, `error = "intake: <사유>"`).
-3. **분석 로그**: 추정기가 결과를 돌려주면 검증 전에 `<VAR_DIR>/logs/intake.jsonl`에 `{photo_id, meal_order_id, estimator, model_id, latency_ms, image_status, image_issues, slots(note 포함), raw_response, at}` 한 줄을 `to_thread`로 덧붙인다. 검증에 실패할 응답도 남는다. 로그 쓰기가 실패해도 WARNING 로그만 남기고 진행한다.
+2. **섭취 추정**: 먼저 사진 경로를 `VAR_DIR`에 붙여 `resolve()`한 값이 `photos_dir` 안인지와 파일 존재를 확인하며, 어긋나면 파일을 열지 않고 `intake` 실패다. 그다음 `asyncio.wait_for(estimator.estimate(request), INTAKE_TIMEOUT_S)`. `EstimationError`·시간 초과면 `INTAKE_AUTO_RETRIES`회까지 다시 부른다. 그래도 실패하면 `failed`(`stage = intake`, `error = "intake: <사유>"`). 형식 오류(`EstimationResponseError`)는 남은 재시도를 쓰지 않고 바로 분석 로그(3단계)에 남긴 뒤 `failed`(`error = "intake: invalid response: <사유>"`)가 된다.
+3. **분석 로그**: 추정기가 결과를 돌려주면 검증 전에 `<VAR_DIR>/logs/intake.jsonl`에 `{photo_id, meal_order_id, estimator, model_id, latency_ms, image_status, image_issues, slots(note 포함), raw_response, error, at}` 한 줄을 `to_thread`로 덧붙인다. 검증에 실패할 응답도 남는다. `EstimationResponseError`는 예외의 `model_id`·`latency_ms`·`raw_response`와 사유(`error`), 작업 맥락의 `meal_order_id`를 남기고 칸·사진 상태 필드는 `null`이다. 결과를 돌려받은 줄의 `error`는 `null`이다. 응답이 없는 외부 실패·시간 초과는 남기지 않는다. 로그 쓰기가 실패해도 WARNING 로그만 남기고 진행한다.
 4. **결과 검증** (`validate_estimation`): 위반이면 `failed`(`stage = intake`, `error = "intake: invalid response: <사유>"`).
    - 결과가 `EstimationResult`이고 `meal_order_id`가 요청과 같다.
    - `estimate_basis`가 `vlm:<estimator.name>`과 같다.
