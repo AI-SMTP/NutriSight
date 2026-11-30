@@ -409,7 +409,7 @@ def test_real_agent_request_payload_carries_effort_and_adaptive_thinking(effort:
 
     model = wiring.AGENT_MODELS["real"](real_agent_settings(agent_effort=effort))
     assert isinstance(model, ChatAnthropic)
-    assert model.model == "claude-opus-5-5"
+    assert model.model == "claude-sonnet-5-5"
 
     # `_get_request_payload`는 langchain-anthropic의 비공개 메서드다. 네트워크 없이 요청 본문을
     # 보려고 쓴다. 라이브러리 버전을 올려 이름·형태가 바뀌면 이 테스트를 함께 고친다.

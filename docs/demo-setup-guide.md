@@ -154,7 +154,7 @@ DEMO_DATE=2026-12-01
 | `INTAKE_ADAPTER` | `claude` | `ANTHROPIC_API_KEY` | 모델은 기본값 `claude-sonnet-5-5`(`INTAKE_MODEL`로 바꿀 수 있다) |
 | `GUIDELINE_SEARCH` | `hybrid` | 원문 4종, 색인, `OPENAI_API_KEY` | 비상시에는 `bm25`(키·색인 없이 원문만 필요) |
 | `RECOMMENDER` | `real` | `ANTHROPIC_API_KEY` | `AGENT` 값과 상관없이 `AGENT_*` 설정으로 실제 모델을 쓴다 |
-| `AGENT` | `real` | `ANTHROPIC_API_KEY` | 모델 기본값 `claude-opus-5-5`(`AGENT_MODEL`). 추천 카드 생성도 같은 모델을 쓴다 |
+| `AGENT` | `real` | `ANTHROPIC_API_KEY` | 모델 기본값 `claude-sonnet-5-5`(`AGENT_MODEL`, 제안안). 추천 카드 생성도 같은 모델을 쓴다 |
 | `NUTRITION_ENGINE` | `rule` | 없음 | `fake`면 시드 경고 수준이 달라져 NS03이 "주의"로 시작하지 않는다 |
 | `DEMO_DATE` | 시연일 | 없음 | 시드의 날짜 범위가 이 날짜를 기준으로 정해진다 |
 
@@ -262,8 +262,8 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ## 10. 알려진 제약과 열린 문제
 
-- **VLM 어댑터 활성화 조건**: [#33](https://github.com/AI-SMTP/NutriSight/issues/33)("Claude 어댑터의 thinking·effort·max_tokens 설정 명시, claude 활성화 전 필수")이 아직 열려 있다. VLM 통합 가이드는 이 이슈가 해결되기 전에는 공통 서비스에서 `claude`를 켜지 않는다고 적고 있다. 시연에서 `INTAKE_ADAPTER=claude`를 쓸지는 팀이 정하는 것을 제안한다.
-- **비용과 지연**: `RECOMMENDER=real`과 `AGENT=real`은 기본 모델 `claude-opus-5-5`를 쓴다. 측정값은 [추천 API 참조 문서](specs/patient-recommendation-api.md)와 [대화 참조 문서](specs/agent-chat.md)에 있다. 모델을 바꾸면 추천과 대화가 함께 바뀐다.
+- **VLM 어댑터 활성화 조건**: 선행 조건이던 [#33](https://github.com/AI-SMTP/NutriSight/issues/33)(thinking·effort·`max_tokens` 명시)은 PR #51로 처리돼 닫혔다. 시연에서 `INTAKE_ADAPTER=claude`를 쓸지는 팀이 정하는 것을 제안한다.
+- **비용과 지연**: `RECOMMENDER=real`과 `AGENT=real`은 기본 모델 `claude-sonnet-5-5`를 쓴다(2026-11-30 Opus 5.5와 비교한 뒤 바꾼 제안안). `AGENT_MODEL=claude-opus-5-5`로 되돌릴 수 있다. 측정값은 [추천 API 참조 문서](specs/patient-recommendation-api.md)와 [대화 참조 문서](specs/agent-chat.md)에 있다. 모델을 바꾸면 추천과 대화가 함께 바뀐다.
 - **`hybrid_rerank`**: Reranker 모델 파일이 공지 파일에 들어 있지 않고 CPU 지연이 크다. 시연 기본값으로 쓰지 않는다.
 - **색인 버전**: 공지 팩의 색인은 develop `4fdfedb` 기준으로 만들었다. 2026-11-30 develop(`5b5e74f`)의 추출기 판(v2.2), 절 ID 판(v2.0), 컬렉션 이름, 매니페스트 해시와 같은 것을 확인했다. 이 값들이 바뀌면 색인을 다시 만든다([RAG 가이드 5절 경로 B](rag-integration-guide.md#경로-b--직접-색인-openai-유료-호출-약-006)).
 

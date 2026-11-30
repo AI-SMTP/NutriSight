@@ -390,7 +390,7 @@ def test_settings_agent_defaults(clean_settings_env: pytest.MonkeyPatch) -> None
     settings = Settings(_env_file=None)
 
     assert settings.agent == "fake"
-    assert settings.agent_model == "claude-opus-5-5"
+    assert settings.agent_model == "claude-sonnet-5-5"
     assert settings.agent_effort == "medium"
     assert settings.agent_max_tokens == 8000
     assert settings.agent_turn_timeout_s == pytest.approx(120.0)

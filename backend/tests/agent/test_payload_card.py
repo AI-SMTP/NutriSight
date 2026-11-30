@@ -111,6 +111,12 @@ def test_card_output_reuses_draft_item_schema() -> None:
         "단정하지 않는다",
         "구조화 출력으로만",
         "초안",
+        "items에는 found 근거가 있는 권고만 넣는다",
+        "그 항목의 권고를 직접 뒷받침하는 구절만",
+        "items에 넣지 않고 cautions에",
+        "내부 값",
+        "items는 1개 이상이어야 한다",
+        "monitoring_review 항목 하나만",
     ],
 )
 def test_card_system_prompt_states_rule(phrase: str) -> None:
