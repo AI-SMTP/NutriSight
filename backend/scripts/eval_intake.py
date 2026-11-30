@@ -1,4 +1,6 @@
-"""Evaluate the final Claude intake adapter using a local JSON request."""
+"""로컬 JSON 요청 한 건으로 Claude 섭취 추정 어댑터를 실행해 결과를 출력한다."""
+
+from __future__ import annotations
 
 import argparse
 import asyncio
@@ -18,6 +20,7 @@ def build_estimator(settings: Settings, *, image_root: Path) -> ClaudeIntakeEsti
 
 
 async def run(request_path: Path, image_root: Path) -> None:
+    """요청 JSON의 사진 경로를 요청 파일 기준으로 풀어 추정하고 결과를 JSON으로 출력한다."""
     settings = Settings()
 
     request_path = request_path.resolve()
@@ -40,6 +43,7 @@ async def run(request_path: Path, image_root: Path) -> None:
 
 
 def main() -> None:
+    """명령행 인자를 읽어 실행하고, 예상한 실패는 종료 코드 1로 알린다."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("request", type=Path)
     parser.add_argument("--image-root", type=Path, required=True)

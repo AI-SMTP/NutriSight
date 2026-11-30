@@ -3,7 +3,7 @@
 분석 작업 실행기는 이 인터페이스만 안다. 모델마다 어댑터를 하나씩 만든다.
 도메인 실패(판단 불가)는 `status` 값으로, 외부 실패(네트워크·시간 초과)는
 `EstimationError`로 나눈다. 모델이 응답했지만 공통 타입으로 바꿀 수 없으면
-`EstimationResponseError`로 던진다.
+`EstimationResponseError`로, 요청·사진 자체가 잘못됐으면 `EstimationInputError`로 던진다.
 """
 
 from __future__ import annotations
@@ -92,6 +92,15 @@ class EstimationResponseError(EstimationError):
         self.model_id = model_id
         self.latency_ms = latency_ms
         self.raw_response = raw_response
+
+
+class EstimationInputError(ValueError):
+    """요청·사진 입력 오류(빈 칸 목록, 중복 칸 ID, 허용 디렉터리 밖 경로, 읽을 수 없는 사진 등).
+
+    모델을 부르기 전에 어댑터가 던진다. 같은 입력으로 다시 불러도 나아지지 않으므로 실행기는
+    자동 재시도하지 않고 `intake: invalid input: <사유>`로 실패 처리한다. 기존 호출부와 맞추려고
+    `ValueError`를 상속하며, 재시도 대상인 `EstimationError`와는 섞지 않는다.
+    """
 
 
 class IntakeEstimator(Protocol):

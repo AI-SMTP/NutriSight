@@ -257,13 +257,17 @@ class EstimationResponseError(EstimationError):
     raw_response: str
 
 
+class EstimationInputError(ValueError):
+    """요청·사진 입력 오류. 모델을 부르기 전에 던진다. 재시도하지 않는다."""
+
+
 class IntakeEstimator(Protocol):
     name: str
 
     async def estimate(self, request: EstimationRequest) -> EstimationResult: ...
 ```
 
-- **도메인 실패는 값으로, 외부 실패는 예외로** 나눈다. 판단 불가는 `status`로 돌려주고, 네트워크·시간 초과는 `EstimationError`로 던진다. 모델이 응답했지만 JSON 파싱·스키마·종료 사유(`max_tokens` 등) 때문에 공통 타입으로 바꿀 수 없으면 `EstimationResponseError`로 던지고 원문을 담는다(제안안, #34). 공통 타입으로 바꿀 수 있는 응답은 결과로 돌려주고 칸 ID·범위 검증은 실행기에 맡긴다.
+- **도메인 실패는 값으로, 외부 실패는 예외로** 나눈다. 판단 불가는 `status`로 돌려주고, 네트워크·시간 초과는 `EstimationError`로 던진다. 모델이 응답했지만 JSON 파싱·스키마·종료 사유(`max_tokens` 등) 때문에 공통 타입으로 바꿀 수 없으면 `EstimationResponseError`로 던지고 원문을 담는다(제안안, #34). 빈 칸 목록·중복 칸 ID·허용 디렉터리 밖 경로·읽을 수 없거나 상한을 넘는 사진처럼 요청·사진 자체가 잘못됐으면 모델을 부르지 않고 `EstimationInputError`로 던진다(제안안, #37). 기존 호출부와 맞추려고 `ValueError`를 상속하며, 재시도 대상인 `EstimationError`와는 섞지 않는다. 공통 타입으로 바꿀 수 있는 응답은 결과로 돌려주고 칸 ID·범위 검증은 실행기에 맡긴다.
 - **확신도는 두지 않는다.** 모델이 확신하지 못하는 칸은 `not_determinable`로 돌리고 이유를 `quality_issues`에 남기도록 프롬프트에서 기준을 정한다.
 - 결과의 `slots`에는 요청한 칸이 **빠짐없이 한 번씩** 있어야 한다. 실행기는 칸 ID가 빠지거나 남는 응답, 범위를 벗어난 비율을 검증해 `failed`로 처리한다.
 - 출력 필드는 기존 계약(`intake_fraction_est`, `estimate_basis`, `status`)을 따른다. `estimate_basis`는 어댑터 이름까지 담아 모델 비교 결과를 기록에 남긴다.
@@ -451,6 +455,7 @@ var/                   실행 중 생기는 파일 (git 제외)
 | --- | --- |
 | VLM 호출 실패·시간 초과 | 사진 `failed`, 화면 ④에 재시도 버튼. 자동 재시도는 1회. |
 | VLM 응답이 형식에 맞지 않음 | 자동 재시도 없이 `failed`(`error = "intake: invalid response: <사유>"`)로 처리하고 원문을 분석 로그(`var/logs/intake.jsonl`)에 남긴다. 어댑터의 `EstimationResponseError`와 실행기 결과 검증 실패가 모두 여기에 해당한다. |
+| 요청·사진 입력 오류 | 자동 재시도 없이 `failed`(`error = "intake: invalid input: <사유>"`)로 처리한다. 어댑터의 `EstimationInputError`와, 배식 칸이 하나도 없는 발주(실행기가 추정기를 부르기 전에 거른다, 사유 `no served slots`)가 여기에 해당한다. 응답이 없으므로 분석 로그에 남기지 않는다. |
 | 영양 계산·경고 평가 중 오류 | 사진 `failed`, `error`에 단계 이름을 붙인다 (예: `nutrition: ...`). |
 | 기준 사진 없음 | `waiting_baseline`. 기준 사진이 올라오면 자동으로 분석한다. |
 | 추천 생성 실패 | 사진은 `done`으로 끝내고 `recommendations.status = failed`로 기록한다. 경고는 그대로 표시하고 카드 자리에 "추천 생성 실패 · 다시 만들기"를 둔다. |

@@ -25,6 +25,7 @@ from pathlib import Path
 from app.intake.log import append_intake_log
 from app.intake.types import (
     EstimationError,
+    EstimationInputError,
     EstimationRequest,
     EstimationResponseError,
     IntakeEstimator,
@@ -120,6 +121,10 @@ async def _process_claimed(deps: PipelineDeps, claimed: Claimed) -> None:
         await _fail_safely(deps, claimed, STAGE_INTAKE, images.reason)
         return
     baseline_image, post_image = images
+    if not ctx.slots:
+        # 배식 칸이 하나도 없는 발주는 어댑터마다 다르게 다루지 않도록 추정기를 부르기 전에 거른다.
+        await _fail_safely(deps, claimed, STAGE_INTAKE, "invalid input: no served slots")
+        return
     request = EstimationRequest(
         meal_order_id=ctx.meal_order_id,
         baseline_image=baseline_image,
@@ -201,7 +206,8 @@ async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
     """시간 제한 안에서 추정기를 부른다. `EstimationError`·시간 초과면 `retry_delay_s`초 기다렸다가
     `auto_retries`회 다시 부른다(429·529 같은 일시 장애에 바로 다시 부르지 않도록).
 
-    결과(검증 전), 형식 오류면 바로 `_Rejected`, 모두 실패했을 때 `_Failure`를 돌려준다.
+    결과(검증 전), 형식 오류면 바로 `_Rejected`, 입력 오류면 바로 `_Failure`("invalid input: …"),
+    모두 실패했을 때 `_Failure`를 돌려준다.
     그 밖의 예외는 올린다.
     """
     reason = ""
@@ -210,6 +216,8 @@ async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
             return await asyncio.wait_for(deps.estimator.estimate(request), deps.timeout_s)
         except EstimationResponseError as err:
             return _Rejected(err)
+        except EstimationInputError as err:
+            return _Failure(f"invalid input: {err}")
         except EstimationError as err:
             reason = str(err) or type(err).__name__
         except TimeoutError:

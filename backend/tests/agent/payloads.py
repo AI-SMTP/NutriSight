@@ -10,8 +10,9 @@
 쌓인다. 동기 클라이언트도 같은 모의 전송으로 바꿔 어떤 경로로도 네트워크에 나가지 않게 한다.
 전송 주입과 `base_url` 고정은 `test_payloads.py`가 확인한다.
 
-`httpx2`는 직접 의존성이 아니라 `anthropic`(2.14.0)의 HTTP 백엔드로 들어온다. SDK를 올려 백엔드가
-바뀌면 이 모듈의 import부터 깨지므로 그때 전송 주입 방식을 함께 고친다.
+`httpx2`는 `anthropic`(2.14.0)의 HTTP 백엔드다. 테스트·점검 스크립트가 직접 import하므로 dev
+의존성으로 같은 버전을 고정해 둔다. SDK를 올려 백엔드가 바뀌면 이 모듈의 import부터 깨지므로 그때
+고정 버전과 전송 주입 방식을 함께 고친다.
 """
 
 from __future__ import annotations
