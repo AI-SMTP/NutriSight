@@ -1,6 +1,14 @@
+"""Claude(Messages API) 섭취 추정 어댑터 (`docs/system-architecture.md` 5절).
+
+기준 식전·식후 사진을 구조화 출력으로 비교해 칸별 섭취 비율을 받는다. 모델 프롬프트는 영어로 둔다.
+"""
+
+from __future__ import annotations
+
 import asyncio
 import base64
 import json
+import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -21,6 +29,7 @@ from pydantic import (
 from .image_preprocessing import PreparedImage, prepare_jpeg
 from .types import (
     EstimationError,
+    EstimationInputError,
     EstimationRequest,
     EstimationResponseError,
     EstimationResult,
@@ -29,6 +38,8 @@ from .types import (
     SlotStatus,
 )
 
+logger = logging.getLogger(__name__)
+
 # 섭취 비율 허용 값(0~1, 0.1 단위). 구조화 출력 스키마의 enum과 응답 검증이 함께 쓴다.
 _FRACTION_VALUES: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
 
@@ -36,6 +47,8 @@ _FRACTION_VALUES: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0
 _Fraction = Annotated[float, WithJsonSchema({"enum": list(_FRACTION_VALUES), "type": "number"})]
 
 
+# 구조화 출력의 칸 하나. 스키마와 응답 검증에 함께 쓴다.
+# docstring은 JSON 스키마의 description으로 모델에 전달되므로 주석으로 둔다.
 class _SlotResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -53,7 +66,7 @@ class _SlotResponse(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def check_estimate(self) -> "_SlotResponse":
+    def check_estimate(self) -> _SlotResponse:
         if self.status == "estimated" and self.intake_fraction_est is None:
             raise ValueError("estimated slots require an intake fraction")
         if self.status == "not_determinable" and self.intake_fraction_est is not None:
@@ -61,6 +74,7 @@ class _SlotResponse(BaseModel):
         return self
 
 
+# 구조화 출력 전체: 사진 쌍의 판단 가능 여부와 칸 목록.
 class _ImageResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -123,7 +137,7 @@ class ClaudeResponseError(EstimationResponseError):
 
 
 class ClaudeAPIError(EstimationError):
-    """API failure metadata, excluding response bodies and request headers."""
+    """API 호출 실패. 응답 본문·요청 헤더는 빼고 상태 코드·오류 종류·정제한 메시지만 담는다."""
 
     def __init__(
         self,
@@ -144,6 +158,7 @@ class ClaudeAPIError(EstimationError):
 
 
 def _safe_api_error_message(error: APIError) -> str | None:
+    """API 오류 메시지에서 키·인증 헤더·이미지 데이터·긴 blob을 가리고 500자로 자른다."""
     detail = error.api_message if isinstance(error, APIStatusError) else error.message
     if not isinstance(detail, str) or not detail.strip():
         return None
@@ -170,6 +185,12 @@ def _safe_api_error_message(error: APIError) -> str | None:
 
 
 class ClaudeIntakeEstimator:
+    """`IntakeEstimator`·`ClosableEstimator`를 따르는 Claude 어댑터.
+
+    `on_exchange`는 평가용 훅이다. API 호출이 끝나면(실패해도) 전처리한 사진 두 장, 응답(실패면
+    None), 지연(ms)을 넘긴다. 훅의 예외는 로그만 남기고 결과나 원래 예외를 가리지 않는다.
+    """
+
     name = "claude"
 
     def __init__(
@@ -189,15 +210,15 @@ class ClaudeIntakeEstimator:
         self._on_exchange = on_exchange
 
     async def aclose(self) -> None:
-        """Close the client dedicated to this estimator."""
+        """이 어댑터 전용 클라이언트를 닫는다."""
         await self._client.close()
 
     async def estimate(self, request: EstimationRequest) -> EstimationResult:
         slot_ids = [slot.slot_id for slot in request.slots]
         if not slot_ids:
-            raise ValueError("Claude intake requires at least one requested slot")
+            raise EstimationInputError("Claude intake requires at least one requested slot")
         if len(set(slot_ids)) != len(slot_ids) or not all(slot_ids):
-            raise ValueError("Claude intake requires distinct nonempty slot IDs")
+            raise EstimationInputError("Claude intake requires distinct nonempty slot IDs")
 
         start = perf_counter()
         baseline, post = await asyncio.gather(
@@ -249,8 +270,7 @@ class ClaudeIntakeEstimator:
             ) from None
         finally:
             latency_ms = round((perf_counter() - start) * 1000)
-            if self._on_exchange is not None:
-                self._on_exchange(baseline, post, response, latency_ms)
+            self._notify_exchange(baseline, post, response, latency_ms)
 
         # APIError는 위에서 ClaudeAPIError로 바뀌고 그 밖의 예외는 그대로 전파되므로
         # 여기서는 응답이 있다.
@@ -300,8 +320,27 @@ class ClaudeIntakeEstimator:
             raw_response=raw,
         )
 
+    def _notify_exchange(
+        self,
+        baseline: PreparedImage,
+        post: PreparedImage,
+        response: Message | None,
+        latency_ms: int,
+    ) -> None:
+        """평가용 훅을 부른다. `finally`에서 불리므로 훅 예외는 로그만 남긴다.
+
+        그래야 원래 결과나 원래 예외(`ClaudeAPIError` 등)를 가리지 않는다.
+        """
+        if self._on_exchange is None:
+            return
+        try:
+            self._on_exchange(baseline, post, response, latency_ms)
+        except Exception:
+            logger.exception("on_exchange 훅이 실패했다 (%s)", self._model)
+
 
 def _image_block(data: bytes) -> ImageBlockParam:
+    """JPEG 바이트를 base64 이미지 블록으로 만든다."""
     return {
         "type": "image",
         "source": {

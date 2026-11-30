@@ -23,6 +23,7 @@ from app.intake.claude_estimator import (
 from app.intake.fake import FakeEstimator
 from app.intake.types import (
     EstimationError,
+    EstimationInputError,
     EstimationRequest,
     EstimationResponseError,
     EstimationResult,
@@ -315,7 +316,7 @@ async def test_invalid_requested_slot_ids_are_rejected(estimator, create, reques
     else:
         slots = (request_data.slots[0], replace(request_data.slots[1], slot_id="slot_1"))
 
-    with pytest.raises(ValueError):
+    with pytest.raises(EstimationInputError):
         await estimator.estimate(replace(request_data, slots=slots))
 
     create.assert_not_awaited()
@@ -334,7 +335,7 @@ async def test_transport_failure(estimator, create, request_data, error_type):
 async def test_bad_image_skips_api(estimator, create, request_data, tmp_path):
     broken = tmp_path / "broken.jpg"
     broken.write_bytes(b"not an image")
-    with pytest.raises(ValueError, match="Could not decode"):
+    with pytest.raises(EstimationInputError, match="Could not decode"):
         await estimator.estimate(replace(request_data, post_image=broken))
     create.assert_not_awaited()
 
@@ -405,7 +406,7 @@ async def test_image_path_escape(request_data, create, tmp_path, monkeypatch, fi
         allowed_image_root=allowed,
     )
     request = replace(request_data, baseline_image=inside, post_image=inside)
-    with pytest.raises(ValueError, match="allowed image directory"):
+    with pytest.raises(EstimationInputError, match="allowed image directory"):
         await estimator.estimate(replace(request, **{field: path}))
     create.assert_not_awaited()
 
@@ -460,7 +461,7 @@ async def test_invalid_image_content(
         else:
             monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100_000)
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(EstimationInputError, match=message):
         await estimator.estimate(replace(request_data, post_image=path))
     create.assert_not_awaited()
 
