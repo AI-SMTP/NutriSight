@@ -1,0 +1,334 @@
+/* 화면 ③ 배치: 1024px 미만은 한 열로 위아래로 쌓고(DOM 순서대로 본문 → 대화), 이상은 환자 목록 / 패널 / 대화의 3열이다.
+   대화 열은 대화 패널(말풍선·입력칸)이 읽히는 너비를 둔다. 대화 영역은 순서(grid-column·order)를 바꾸지 않는다.
+   분기점은 tokens.css `--layout-max-width-desk` 주석의 1024px(CSS 변수는 미디어 쿼리 조건에 쓸 수 없다). */
+.layout {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: 240px minmax(0, 1fr) minmax(320px, 360px);
+    align-items: start;
+  }
+}
+
+.main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 흰 카드 모양(배치·여백·테두리·모서리·배경)은 MealScreen.module.css의 .panel 한 곳에서 정한다.
+   아래 .panel이 그 클래스를 compose한다. 패널(DoctorPanel·DirectPrescription)은 두 클래스를 함께 붙이는데
+   같은 규칙이라 겹쳐도 무해하다. 대화 영역(.chat)은 아래 .panel을 거쳐 쓴다 */
+.panel {
+  composes: panel from "../shared/MealScreen.module.css";
+}
+
+/* 대화 영역: 카드 모양은 위 .panel을 함께 쓴다(composes). 목록 확인 전·없는 환자로 비어 있으면 빈 카드를 보이지 않는다 */
+.chat {
+  composes: panel;
+  min-width: 0;
+}
+
+.chat:empty {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.subTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16px;
+}
+
+.patientList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.patientLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  text-decoration: none;
+}
+
+.patientLink[aria-current="page"] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.patientName {
+  font-weight: 600;
+}
+
+.patientRoom {
+  color: var(--color-text-muted);
+}
+
+.fields {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* 요약 카드 머리 줄: 환자 이름(h3)과 경고 수준 배지 */
+.summaryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 요약 필드: 1024px 이상에서 2열. 분기점은 .layout과 같은 1024px.
+   2열이면 칸이 좁아(1024px에서 약 164px) 필드마다 이름을 위, 값을 아래에 쌓는다 */
+@media (min-width: 1024px) {
+  .summaryFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .summaryFields .field {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+  }
+}
+
+.fieldTerm {
+  color: var(--color-text-muted);
+}
+
+.fieldValue {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.plainList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 경고 패널 영양소별 평균: 영양소마다 숫자 칸. 부족 영양소 칸은 위험 색 테두리다 */
+.nutrientCells {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nutrientCell {
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.nutrientCell[data-short="true"] {
+  border-color: var(--color-danger);
+}
+
+.nutrientName,
+.nutrientPct {
+  font-weight: 600;
+}
+
+.nutrientStreak {
+  color: var(--color-text-muted);
+}
+
+.entry {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+}
+
+.entryHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* 추천 카드 */
+.card {
+  display: grid;
+  gap: 8px;
+}
+
+/* 카드 맨 위 머리 줄: 왼쪽 마지막 수정 주체·시각. space-between은 오른쪽에 둘 요소 자리다 */
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.itemTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.itemMeta {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* 처방 유형 칩: 바탕은 유형별 `--color-type-*`(인라인 style), 글자는 7종 모두 본문색 */
+.typeChip {
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+}
+
+/* "확인할 점" 노란 메모 카드: 제목 + 주의 문구 목록 */
+.cautionCard {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-alert-caution-bg);
+  color: var(--color-text);
+}
+
+.cautionTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cautions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* "확정" 옆 선택 개수(버튼 밖 글자) */
+.selectedCount {
+  align-self: center;
+  color: var(--color-text-muted);
+}
+
+/* 추천 카드 편집기 */
+.editor {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line-strong);
+}
+
+.editorItems {
+  display: grid;
+  gap: 12px;
+}
+
+.editorItem {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.editorLegend {
+  padding: 0 4px;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.editorField {
+  display: grid;
+  gap: 4px;
+}
+
+.editorFieldName {
+  color: var(--color-text-muted);
+}
+
+.editorInput {
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+.editorInput[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.editorInput[readonly] {
+  background: var(--color-bg);
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.pinned {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+}
+
+/* 추천 항목 확정 */
+.selectLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  cursor: pointer;
+}
+
+.sheetItems {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--color-text);
+  list-style: none;
+}

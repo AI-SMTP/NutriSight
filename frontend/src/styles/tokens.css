@@ -1,0 +1,83 @@
+/* 디자인 토큰 (`docs/specs/frontend-shell-upload.md` '디자인 토큰', 샘플 캔버스 "최종안 (Notion)" 값, 팀 제안안). 디자인이 바뀌면 이 파일만 바꾼다. */
+:root {
+  /* 주색 */
+  --color-primary: #0f766e;
+  --color-primary-strong: #115e59;
+  --color-primary-soft: #d9f3e1;
+  /* 배경·표면 */
+  --color-bg: #f6f5f4;
+  --color-surface: #ffffff;
+  /* 선 */
+  --color-line: #e5e3df;
+  --color-line-strong: #c8c4be;
+  /* 글자 */
+  --color-text: #37352f;
+  --color-text-muted: #5d5b54;
+  --color-text-subtle: #5d5b54;
+  /* 위험 */
+  --color-danger: #991b1b;
+  --color-danger-soft: #fde0ec;
+  /* 보조 */
+  --color-accent: #4534b3;
+  --color-accent-soft: #e6e0f5;
+
+  /* 데스크 화면(③④) 의미 색. 원색은 `--palette-*`에 두고 의미 토큰은 var()로 가리킨다.
+     기본 색(위 14개)은 contrast.test.ts가 개수를 세므로 새 원색을 `--color-*` hex로 늘리지 않는다. */
+  --palette-green-800: #166534;
+  --palette-amber-800: #92400e;
+  /* 주의 배지(글자·바탕)와 처방 유형 칩 바탕 원색 */
+  --palette-orange-900: #793400;
+  --palette-yellow-100: #fef7d6;
+  --palette-peach-100: #ffe8d4;
+  --palette-sky-100: #dcecfa;
+  --palette-gray-100: #f0eeec;
+  /* 경고 수준(없음·주의·경고) 글자 색. 표면·배경 위 4.5:1 */
+  --color-alert-none: var(--palette-green-800);
+  --color-alert-caution: var(--palette-orange-900);
+  /* 주의 배지 바탕. 주의 글자와 4.5:1(contrast.test.ts) */
+  --color-alert-caution-bg: var(--palette-yellow-100);
+  --color-alert-warning: var(--color-danger);
+  /* 섭취 추이 차트: 섭취 % 선, 100% 기준선, 처방 확정 날짜 표시선. 표면 위 3:1 */
+  --color-chart-line: var(--color-primary);
+  --color-chart-baseline: var(--color-text-subtle);
+  --color-chart-prescription: var(--color-accent);
+  /* 섭취 추이의 두 선: 열량은 섭취 % 선 색, 단백질은 호박색(선 모양도 점선으로 구분한다). 표면 위 3:1 */
+  --color-chart-energy: var(--color-chart-line);
+  --color-chart-protein: var(--palette-amber-800);
+  /* 대화 패널(③) 말풍선·도구 줄·오류 문장. 기존 색을 가리키며 각 글자/배경 조합은 4.5:1(contrast.test.ts) */
+  --color-chat-question-bg: var(--color-primary-soft);
+  --color-chat-question-text: var(--color-primary-strong);
+  --color-chat-answer-bg: var(--color-bg);
+  --color-chat-answer-text: var(--color-text);
+  --color-chat-tool-text: var(--color-text-muted);
+  --color-chat-error-bg: var(--color-danger-soft);
+  --color-chat-error-text: var(--color-danger);
+  /* 처방 유형 칩 바탕(유형 7종). 칩 글자는 모두 --color-text */
+  --color-type-food-fortification: var(--palette-peach-100);
+  --color-type-snack-addition: var(--palette-yellow-100);
+  --color-type-ons: var(--palette-sky-100);
+  --color-type-dietitian-referral: var(--color-accent-soft);
+  --color-type-monitoring-review: var(--color-primary-soft);
+  --color-type-texture-modification: var(--color-danger-soft);
+  --color-type-other: var(--palette-gray-100);
+
+  /* 모서리 */
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  /* 글꼴 */
+  --font-sans: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* 레이아웃·터치 */
+  --touch-min: 44px;
+  --layout-max-width: 480px;
+  /* 화면 ③④ PC 본문 최대 너비. ③의 3열 분기점은 1024px이다(CSS 변수는 미디어 쿼리 조건에 쓸 수 없어
+     각 CSS 모듈에 `@media (min-width: 1024px)`로 직접 적는다). */
+  --layout-max-width-desk: 1280px;
+  /* 화면 ③ 대화 패널 높이. 메시지 목록이 이 높이 안에서 스크롤한다 */
+  --chat-panel-height: 640px;
+  /* 대화 말풍선 최대 너비(목록 너비 대비) */
+  --chat-bubble-max-width: 88%;
+}

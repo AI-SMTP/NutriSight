@@ -1,0 +1,148 @@
+/* 화면 ③ 대화 패널. 높이·말풍선 색은 tokens.css의 대화 변수를 쓴다.
+   위에서 아래로 스레드 고르기 / 메시지 목록(남은 높이, 안에서 스크롤) / 안내 / 입력칸이다.
+   보이지 않는 요소(상태 알림·이름표)는 전역 `.visually-hidden`(global.css)을 쓴다. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: var(--chat-panel-height);
+  min-width: 0;
+}
+
+/* 스레드 고르기. 열 너비를 대화 영역에 묶는다(minmax(0, 1fr), min-width: 0): 긴 스레드 이름이 고르기 상자의
+   고유 너비를 늘려도 줄이 영역 밖으로 늘어나지 않고 고르기 상자가 줄어든다 */
+.threads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.threadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 고르기·입력칸 공통 입력 상자 */
+.threadSelect,
+.input {
+  min-height: var(--touch-min);
+  padding: 8px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+}
+
+.threadSelect:focus-visible,
+.input:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.threadSelect {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* 메시지 목록 */
+.log {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.bubble {
+  max-width: var(--chat-bubble-max-width);
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+}
+
+.question {
+  align-self: flex-end;
+  background: var(--color-chat-question-bg);
+  color: var(--color-chat-question-text);
+}
+
+/* 답변 배경은 표면과 색이 가까워 선으로도 구분한다 */
+.answer {
+  align-self: flex-start;
+  border: 1px solid var(--color-line);
+  background: var(--color-chat-answer-bg);
+  color: var(--color-chat-answer-text);
+}
+
+/* 답변은 평문이다. 줄바꿈을 그대로 보인다(대화 스펙 D4) */
+.bubbleText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool {
+  margin: 0;
+  color: var(--color-chat-tool-text);
+  font-size: 14px;
+}
+
+/* 도구 이름과 "추천 카드를 고쳤습니다" */
+.toolEmphasis {
+  font-weight: 600;
+}
+
+/* 오류 턴의 서버 문장과 패널 안내(오류·수신 판별) */
+.turnError,
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-chat-error-bg);
+  color: var(--color-chat-error-text);
+}
+
+.turnError {
+  font-weight: 600;
+}
+
+/* 입력칸 */
+.composer {
+  display: grid;
+  gap: 8px;
+}
+
+.input {
+  resize: vertical;
+}
+
+.composerHints {
+  display: grid;
+  gap: 4px;
+}
+
+.composerHints:empty {
+  display: none;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.hintError {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.sendButton {
+  justify-self: end;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+}

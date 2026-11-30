@@ -1,0 +1,2703 @@
+{
+  "components": {
+    "schemas": {
+      "AddedBy": {
+        "description": "추천 항목을 만든 주체.",
+        "enum": [
+          "agent",
+          "doctor"
+        ],
+        "title": "AddedBy",
+        "type": "string"
+      },
+      "AlertLevel": {
+        "enum": [
+          "none",
+          "caution",
+          "warning"
+        ],
+        "title": "AlertLevel",
+        "type": "string"
+      },
+      "AlertOut": {
+        "description": "섭취 부족 판정 (`Alert`). 근거 기간이 없으면 `period_start`·`period_end`는 null이다.",
+        "properties": {
+          "alert_id": {
+            "title": "Alert Id",
+            "type": "string"
+          },
+          "evaluated_at": {
+            "title": "Evaluated At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "level": {
+            "$ref": "#/components/schemas/AlertLevel"
+          },
+          "nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/Nutrient"
+            },
+            "title": "Nutrients",
+            "type": "array"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "unrecorded_meals": {
+            "title": "Unrecorded Meals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "alert_id",
+          "evaluated_at",
+          "level",
+          "nutrients",
+          "period_start",
+          "period_end",
+          "evidence",
+          "unrecorded_meals"
+        ],
+        "title": "AlertOut",
+        "type": "object"
+      },
+      "AssessmentOut": {
+        "description": "`kind`별 최신 평가 한 건.",
+        "properties": {
+          "assessed_on": {
+            "format": "date",
+            "title": "Assessed On",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "required": [
+          "kind",
+          "assessed_on",
+          "result",
+          "score",
+          "note"
+        ],
+        "title": "AssessmentOut",
+        "type": "object"
+      },
+      "BaselineAccepted": {
+        "description": "기준 사진 등록 201 응답.",
+        "properties": {
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "uploaded_at": {
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "uploaded_at"
+        ],
+        "title": "BaselineAccepted",
+        "type": "object"
+      },
+      "BaselinePhotoOut": {
+        "description": "끼니의 현재 기준 식전 사진.",
+        "properties": {
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "uploaded_at": {
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "uploaded_at"
+        ],
+        "title": "BaselinePhotoOut",
+        "type": "object"
+      },
+      "Body_upload_baseline_api_meals__date___meal__baseline_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_baseline_api_meals__date___meal__baseline_post",
+        "type": "object"
+      },
+      "Body_upload_post_photo_api_photos_post": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "meal": {
+            "$ref": "#/components/schemas/MealType"
+          },
+          "patient_id": {
+            "maxLength": 64,
+            "title": "Patient Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "patient_id",
+          "date",
+          "meal"
+        ],
+        "title": "Body_upload_post_photo_api_photos_post",
+        "type": "object"
+      },
+      "ConfirmRequest": {
+        "additionalProperties": false,
+        "description": "확정 본문. `item_ids`는 1~100개이고 중복은 하나로 취급한다(서비스).",
+        "properties": {
+          "expected_updated_at": {
+            "title": "Expected Updated At",
+            "type": "string"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids",
+          "expected_updated_at"
+        ],
+        "title": "ConfirmRequest",
+        "type": "object"
+      },
+      "DailyIntakeOut": {
+        "description": "하루 섭취. 기록된 끼니가 없으면 섭취량과 %는 null이다.",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "energy_kcal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Kcal"
+          },
+          "energy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Pct"
+          },
+          "npo_meals": {
+            "title": "Npo Meals",
+            "type": "integer"
+          },
+          "protein_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein G"
+          },
+          "protein_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Pct"
+          },
+          "recorded_meals": {
+            "title": "Recorded Meals",
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/DailyTargetOut"
+          },
+          "unrecorded_meals": {
+            "title": "Unrecorded Meals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "energy_kcal",
+          "protein_g",
+          "energy_pct",
+          "protein_pct",
+          "recorded_meals",
+          "unrecorded_meals",
+          "npo_meals",
+          "target"
+        ],
+        "title": "DailyIntakeOut",
+        "type": "object"
+      },
+      "DailyTargetOut": {
+        "description": "그날 적용된 하루 목표.",
+        "properties": {
+          "energy_kcal": {
+            "title": "Energy Kcal",
+            "type": "number"
+          },
+          "protein_g": {
+            "title": "Protein G",
+            "type": "number"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TargetSource"
+          }
+        },
+        "required": [
+          "energy_kcal",
+          "protein_g",
+          "source"
+        ],
+        "title": "DailyTargetOut",
+        "type": "object"
+      },
+      "EvidenceOut": {
+        "description": "영양소별 경고 근거 수치.",
+        "properties": {
+          "avg_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Pct"
+          },
+          "low_days_streak": {
+            "title": "Low Days Streak",
+            "type": "integer"
+          },
+          "nutrient": {
+            "$ref": "#/components/schemas/Nutrient"
+          }
+        },
+        "required": [
+          "nutrient",
+          "avg_pct",
+          "low_days_streak"
+        ],
+        "title": "EvidenceOut",
+        "type": "object"
+      },
+      "EvidenceRefOut": {
+        "description": "추천 항목의 근거 문서 ID와 절.",
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "section"
+        ],
+        "title": "EvidenceRefOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "IntakeTrend": {
+        "description": "시연일을 끝으로 하는 섭취 추이. `days`는 오래된 날부터, 발주가 있는 날만.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyIntakeOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "prescriptions": {
+            "items": {
+              "$ref": "#/components/schemas/PrescriptionMark"
+            },
+            "title": "Prescriptions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patient_id",
+          "period_start",
+          "period_end",
+          "days",
+          "prescriptions"
+        ],
+        "title": "IntakeTrend",
+        "type": "object"
+      },
+      "ItemInput": {
+        "additionalProperties": false,
+        "description": "의사가 보낸 항목 한 개. `added_by`·`evidence`는 받지 않는다(서버가 정한다).\n\n`duration_days`는 엄격 정수라 JSON `true`·`\"7\"`을 거부한다. `review_date`는 `YYYY-MM-DD`\n문자열과 null만 받는다(숫자·시각이 붙은 문자열은 422).",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Days"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "review_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Date"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PrescriptionType"
+          }
+        },
+        "required": [
+          "item_id",
+          "type",
+          "title",
+          "detail",
+          "duration_days",
+          "review_date"
+        ],
+        "title": "ItemInput",
+        "type": "object"
+      },
+      "ItemOut": {
+        "description": "추천·처방 항목 (`docs/data-model.md` 6절 추천 항목 스키마).",
+        "properties": {
+          "added_by": {
+            "$ref": "#/components/schemas/AddedBy"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Days"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRefOut"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "review_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Date"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PrescriptionType"
+          }
+        },
+        "required": [
+          "item_id",
+          "type",
+          "title",
+          "detail",
+          "duration_days",
+          "review_date",
+          "added_by",
+          "evidence"
+        ],
+        "title": "ItemOut",
+        "type": "object"
+      },
+      "LatestWeight": {
+        "description": "시연일 이하 최근 체중.",
+        "properties": {
+          "measured_on": {
+            "format": "date",
+            "title": "Measured On",
+            "type": "string"
+          },
+          "weight_kg": {
+            "title": "Weight Kg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "measured_on",
+          "weight_kg"
+        ],
+        "title": "LatestWeight",
+        "type": "object"
+      },
+      "MealDetailOut": {
+        "description": "끼니 조회 결과. `slots`는 `slot_id` 순, `orders`는 `patient_id` 순이다.",
+        "properties": {
+          "baseline_photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaselinePhotoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "meal": {
+            "$ref": "#/components/schemas/MealType"
+          },
+          "meal_plan_id": {
+            "title": "Meal Plan Id",
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/MealOrderSummaryOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SlotOut"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meal_plan_id",
+          "date",
+          "meal",
+          "slots",
+          "baseline_photo",
+          "orders"
+        ],
+        "title": "MealDetailOut",
+        "type": "object"
+      },
+      "MealOrderSummaryOut": {
+        "description": "화면 ② 환자 목록·업로드 현황용 발주 요약. 병실이 없으면 `room = \"\"`다.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "meal_order_id": {
+            "title": "Meal Order Id",
+            "type": "string"
+          },
+          "order_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "post_photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostPhotoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_status": {
+            "$ref": "#/components/schemas/RecordStatus"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "staff_zero_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "refused",
+                  "not_eaten"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Zero Reason"
+          }
+        },
+        "required": [
+          "meal_order_id",
+          "patient_id",
+          "display_name",
+          "room",
+          "order_status",
+          "record_status",
+          "staff_zero_reason",
+          "post_photo"
+        ],
+        "title": "MealOrderSummaryOut",
+        "type": "object"
+      },
+      "MealType": {
+        "enum": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "title": "MealType",
+        "type": "string"
+      },
+      "MessageCreate": {
+        "additionalProperties": false,
+        "description": "대화 질문 본문. `text`는 앞뒤 공백을 뗀 뒤 1~2,000자다(대화 스펙 3.3).",
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "MessageCreate",
+        "type": "object"
+      },
+      "MessageOut": {
+        "description": "화면에 보이는 메시지 하나: 질문(`user`) 또는 본문 있는 답변(`assistant`).",
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "MessageOut",
+        "type": "object"
+      },
+      "MetaOut": {
+        "description": "시연 메타 정보. `demo_date`는 DB의 `seed_meta.demo_date`다.",
+        "properties": {
+          "demo_date": {
+            "format": "date",
+            "title": "Demo Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "demo_date"
+        ],
+        "title": "MetaOut",
+        "type": "object"
+      },
+      "ModifiedBy": {
+        "description": "추천 카드를 마지막으로 고친 주체.",
+        "enum": [
+          "agent",
+          "chat",
+          "doctor"
+        ],
+        "title": "ModifiedBy",
+        "type": "string"
+      },
+      "Nutrient": {
+        "enum": [
+          "energy",
+          "protein"
+        ],
+        "title": "Nutrient",
+        "type": "string"
+      },
+      "OrderStatus": {
+        "enum": [
+          "ordered",
+          "npo",
+          "cancelled"
+        ],
+        "title": "OrderStatus",
+        "type": "string"
+      },
+      "PatientDetail": {
+        "description": "환자 요약.",
+        "properties": {
+          "age": {
+            "title": "Age",
+            "type": "integer"
+          },
+          "assessments": {
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOut"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "bmi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bmi"
+          },
+          "ckd_dialysis": {
+            "title": "Ckd Dialysis",
+            "type": "string"
+          },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "diet_restrictions": {
+            "title": "Diet Restrictions",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "latest_weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestWeight"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          },
+          "sex": {
+            "$ref": "#/components/schemas/Sex"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetOut"
+          },
+          "weight_change_30d": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patient_id",
+          "display_name",
+          "room",
+          "sex",
+          "age",
+          "height_cm",
+          "conditions",
+          "diet_restrictions",
+          "ckd_dialysis",
+          "latest_weight",
+          "weight_change_30d",
+          "bmi",
+          "target",
+          "assessments"
+        ],
+        "title": "PatientDetail",
+        "type": "object"
+      },
+      "PatientListItem": {
+        "description": "환자 목록 한 줄. 판정이 없으면 `alert_level`은 null이다.",
+        "properties": {
+          "alert_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alert_nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/Nutrient"
+            },
+            "title": "Alert Nutrients",
+            "type": "array"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          }
+        },
+        "required": [
+          "patient_id",
+          "display_name",
+          "room",
+          "alert_level",
+          "alert_nutrients"
+        ],
+        "title": "PatientListItem",
+        "type": "object"
+      },
+      "PhotoStatusView": {
+        "description": "끼니의 현재 식후 사진 한 장 (사진 목록).",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "meal_order_id": {
+            "title": "Meal Order Id",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_change",
+                  "alert_changed",
+                  "warning_raised"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intake",
+                  "nutrition",
+                  "alert",
+                  "recommendation"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "enum": [
+              "uploaded",
+              "waiting_baseline",
+              "queued",
+              "analyzing",
+              "done",
+              "not_determinable",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "uploaded_at": {
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "meal_order_id",
+          "patient_id",
+          "display_name",
+          "status",
+          "stage",
+          "outcome",
+          "error",
+          "uploaded_at",
+          "updated_at"
+        ],
+        "title": "PhotoStatusView",
+        "type": "object"
+      },
+      "PostPhotoAccepted": {
+        "description": "식후 사진 등록 202 응답.",
+        "properties": {
+          "meal_order_id": {
+            "title": "Meal Order Id",
+            "type": "string"
+          },
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "uploaded",
+              "waiting_baseline",
+              "queued",
+              "analyzing",
+              "done",
+              "not_determinable",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "meal_order_id",
+          "status"
+        ],
+        "title": "PostPhotoAccepted",
+        "type": "object"
+      },
+      "PostPhotoOut": {
+        "description": "발주에 현재 연결된 식후 사진 요약.",
+        "properties": {
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intake",
+                  "nutrition",
+                  "alert",
+                  "recommendation"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "enum": [
+              "uploaded",
+              "waiting_baseline",
+              "queued",
+              "analyzing",
+              "done",
+              "not_determinable",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "status",
+          "stage"
+        ],
+        "title": "PostPhotoOut",
+        "type": "object"
+      },
+      "PrescriptionCreate": {
+        "additionalProperties": false,
+        "description": "처방 직접 작성 본문. `items`는 1~100개이고 `item_id`는 목록 안에서 유일하다.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PrescriptionCreate",
+        "type": "object"
+      },
+      "PrescriptionMark": {
+        "description": "섭취 추이에 표시할 처방 확정 시점. `confirmed_at`은 저장 문자열 그대로다.",
+        "properties": {
+          "confirmed_at": {
+            "title": "Confirmed At",
+            "type": "string"
+          },
+          "prescription_id": {
+            "title": "Prescription Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prescription_id",
+          "confirmed_at"
+        ],
+        "title": "PrescriptionMark",
+        "type": "object"
+      },
+      "PrescriptionOut": {
+        "description": "처방 한 건 (`Prescription`). `confirmed_at`은 저장 문자열 그대로다.",
+        "properties": {
+          "confirmed_at": {
+            "title": "Confirmed At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "prescription_id": {
+            "title": "Prescription Id",
+            "type": "string"
+          },
+          "recommendation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Id"
+          },
+          "status": {
+            "const": "confirmed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prescription_id",
+          "patient_id",
+          "recommendation_id",
+          "items",
+          "confirmed_at",
+          "status"
+        ],
+        "title": "PrescriptionOut",
+        "type": "object"
+      },
+      "PrescriptionType": {
+        "description": "처방 유형 7종 (`docs/data-model.md` 6절).",
+        "enum": [
+          "food_fortification",
+          "ons",
+          "texture_modification",
+          "snack_addition",
+          "dietitian_referral",
+          "monitoring_review",
+          "other"
+        ],
+        "title": "PrescriptionType",
+        "type": "string"
+      },
+      "RecommendationOut": {
+        "description": "추천 카드 (`Recommendation`). 시각은 저장 문자열 형식 그대로다.\n\n화면은 `updated_at`을 PATCH·확정의 `expected_updated_at`으로 그대로 돌려준다.",
+        "properties": {
+          "alert_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Id"
+          },
+          "cautions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cautions",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_modified_by": {
+            "$ref": "#/components/schemas/ModifiedBy"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "recommendation_id": {
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecommendationStatus"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "patient_id",
+          "alert_id",
+          "items",
+          "cautions",
+          "last_modified_by",
+          "thread_id",
+          "created_at",
+          "updated_at",
+          "status"
+        ],
+        "title": "RecommendationOut",
+        "type": "object"
+      },
+      "RecommendationPatch": {
+        "additionalProperties": false,
+        "description": "PATCH 본문. `items`가 카드의 새 항목 목록(순서 포함)이다.\n\n`expected_updated_at`은 카드 응답의 `updated_at` 문자열 그대로이며 `datetime`으로 바꾸지 않는다.",
+        "properties": {
+          "expected_updated_at": {
+            "title": "Expected Updated At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemInput"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "expected_updated_at"
+        ],
+        "title": "RecommendationPatch",
+        "type": "object"
+      },
+      "RecommendationStatus": {
+        "description": "추천 카드 상태. `active`만 고칠 수 있다.",
+        "enum": [
+          "active",
+          "superseded",
+          "confirmed",
+          "failed"
+        ],
+        "title": "RecommendationStatus",
+        "type": "string"
+      },
+      "RecordStatus": {
+        "enum": [
+          "not_recorded",
+          "pending",
+          "recorded",
+          "not_determinable",
+          "failed"
+        ],
+        "title": "RecordStatus",
+        "type": "string"
+      },
+      "RetryAccepted": {
+        "description": "재시도 202 응답. 상태는 항상 `queued`다.",
+        "properties": {
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "queued",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "status"
+        ],
+        "title": "RetryAccepted",
+        "type": "object"
+      },
+      "Sex": {
+        "enum": [
+          "female",
+          "male"
+        ],
+        "title": "Sex",
+        "type": "string"
+      },
+      "SlotOut": {
+        "description": "배식 칸 하나. 미배식 칸은 `menu_name = null`, `served_g = 0`이다.",
+        "properties": {
+          "dish_type": {
+            "enum": [
+              "rice",
+              "soup",
+              "main",
+              "side",
+              "kimchi"
+            ],
+            "title": "Dish Type",
+            "type": "string"
+          },
+          "energy_kcal": {
+            "title": "Energy Kcal",
+            "type": "number"
+          },
+          "menu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Name"
+          },
+          "position": {
+            "title": "Position",
+            "type": "string"
+          },
+          "protein_g": {
+            "title": "Protein G",
+            "type": "number"
+          },
+          "served_g": {
+            "title": "Served G",
+            "type": "number"
+          },
+          "slot_id": {
+            "title": "Slot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_id",
+          "position",
+          "dish_type",
+          "menu_name",
+          "served_g",
+          "energy_kcal",
+          "protein_g"
+        ],
+        "title": "SlotOut",
+        "type": "object"
+      },
+      "StaffZeroRequest": {
+        "additionalProperties": false,
+        "description": "전량 기록 요청.",
+        "properties": {
+          "reason": {
+            "enum": [
+              "refused",
+              "not_eaten"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "StaffZeroRequest",
+        "type": "object"
+      },
+      "StaffZeroResult": {
+        "description": "전량 기록 200 응답.",
+        "properties": {
+          "meal_order_id": {
+            "title": "Meal Order Id",
+            "type": "string"
+          },
+          "record_status": {
+            "const": "recorded",
+            "title": "Record Status",
+            "type": "string"
+          },
+          "staff_zero_reason": {
+            "enum": [
+              "refused",
+              "not_eaten"
+            ],
+            "title": "Staff Zero Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meal_order_id",
+          "record_status",
+          "staff_zero_reason"
+        ],
+        "title": "StaffZeroResult",
+        "type": "object"
+      },
+      "TargetOut": {
+        "description": "시연일 목표. `effective_from`은 `team_set`일 때 적용 시작일, 아니면 null.",
+        "properties": {
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "energy_kcal": {
+            "title": "Energy Kcal",
+            "type": "number"
+          },
+          "protein_g": {
+            "title": "Protein G",
+            "type": "number"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TargetSource"
+          }
+        },
+        "required": [
+          "energy_kcal",
+          "protein_g",
+          "source",
+          "effective_from"
+        ],
+        "title": "TargetOut",
+        "type": "object"
+      },
+      "TargetSource": {
+        "description": "하루 목표의 출처. 우선순위는 판단 알고리즘 트랙이 정한다.",
+        "enum": [
+          "team_set",
+          "espen_weight",
+          "kdri"
+        ],
+        "title": "TargetSource",
+        "type": "string"
+      },
+      "ThreadMessagesOut": {
+        "description": "스레드의 지난 메시지. `running`은 이 스레드에 실행 중인 턴이 있는가다.",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageOut"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "patient_id",
+          "running",
+          "messages"
+        ],
+        "title": "ThreadMessagesOut",
+        "type": "object"
+      },
+      "ThreadOut": {
+        "description": "대화 스레드 한 건. `created_at`은 저장 문자열 그대로, `title`은 첫 질문 전 null이다.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "patient_id": {
+            "title": "Patient Id",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "thread_id",
+          "patient_id",
+          "created_at",
+          "title"
+        ],
+        "title": "ThreadOut",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WeightChangeOut": {
+        "description": "30일 체중 변화. `pct`는 기준 측정값 대비 백분율.",
+        "properties": {
+          "kg": {
+            "title": "Kg",
+            "type": "number"
+          },
+          "pct": {
+            "title": "Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kg",
+          "pct"
+        ],
+        "title": "WeightChangeOut",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "NutriSight",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "description": "서버가 응답하는지 확인한다.",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Api Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/meal-orders/{meal_order_id}/staff-zero": {
+      "post": {
+        "description": "배식 칸마다 섭취 0으로 끼니를 기록한다.\n\n발주 없음 404, 시연일 아님·`ordered` 아님·쓰기 불가 상태 409,\n잘못된 본문·`meal_order_id` 64자 초과 422.",
+        "operationId": "staff_zero_api_meal_orders__meal_order_id__staff_zero_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_order_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Meal Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffZeroRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffZeroResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff Zero",
+        "tags": [
+          "meal-orders"
+        ]
+      }
+    },
+    "/api/meals/{date}/{meal}": {
+      "get": {
+        "description": "배식 계획·칸 6개·현재 기준 사진·발주 요약. 계획 없음 → 404, 잘못된 날짜·끼니 → 422.",
+        "operationId": "get_meal_api_meals__date___meal__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "meal",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MealType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Meal",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/meals/{date}/{meal}/baseline": {
+      "post": {
+        "description": "기준 식전 사진을 등록하고 그 끼니의 현재 식후 사진을 다시 분석 대기열에 넣는다.\n\n계획 없음 404, 시연일 아님 409, 상한 초과 413, 빈 파일·손상·미지원 형식·잘못된 경로 422.",
+        "operationId": "upload_baseline_api_meals__date___meal__baseline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "meal",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MealType"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_baseline_api_meals__date___meal__baseline_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselineAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Baseline",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/meta": {
+      "get": {
+        "description": "시연일(`seed_meta.demo_date`).",
+        "operationId": "get_meta_api_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Meta",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/patients": {
+      "get": {
+        "description": "모든 환자와 시연일 이하 최신 판정 수준, `patient_id` 순.",
+        "operationId": "list_patients_api_patients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PatientListItem"
+                  },
+                  "title": "Response List Patients Api Patients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Patients",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}": {
+      "get": {
+        "description": "환자 요약. 없는 환자 → 404.",
+        "operationId": "get_patient_api_patients__patient_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Patient",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/alert": {
+      "get": {
+        "description": "시연일 이하 최신 판정. 판정이 없으면 null, 없는 환자 → 404.",
+        "operationId": "get_alert_api_patients__patient_id__alert_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AlertOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Alert Api Patients  Patient Id  Alert Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Alert",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/intake": {
+      "get": {
+        "description": "시연일을 끝으로 하는 `days`일(1~60, 기본 14) 섭취 추이. 없는 환자 → 404.",
+        "operationId": "get_intake_api_patients__patient_id__intake_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeTrend"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Intake",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/prescriptions": {
+      "get": {
+        "description": "그 환자의 처방 이력, 확정 시각 내림차순. 없는 환자 → 404.",
+        "operationId": "get_prescriptions_api_patients__patient_id__prescriptions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrescriptionOut"
+                  },
+                  "title": "Response Get Prescriptions Api Patients  Patient Id  Prescriptions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Prescriptions",
+        "tags": [
+          "patients"
+        ]
+      },
+      "post": {
+        "description": "추천 없이 처방을 만든다(`recommendation_id = null`, 항목 `added_by = doctor`).\n\n그 환자의 추천 카드는 건드리지 않는다. 빈 `items`·항목 규칙 위반 422, 없는 환자 404.",
+        "operationId": "post_prescription_api_patients__patient_id__prescriptions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Prescription",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/recommendation": {
+      "get": {
+        "description": "현재 추천 카드(`active`·`failed` 중 가장 늦은 것). 없으면 null, 없는 환자 → 404.",
+        "operationId": "get_recommendation_api_patients__patient_id__recommendation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecommendationOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Recommendation Api Patients  Patient Id  Recommendation Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Recommendation",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/recommendation/regenerate": {
+      "post": {
+        "description": "추천 카드를 새로 만든다(`manual`: 판정과 상관없이 항상).\n\n이전 `active`·`failed` 카드는 `superseded`가 된다. 생성기가 실패하면 201 `failed` 카드,\n경고가 없는 환자는 `alert_id = null` 카드다. 없는 환자 → 404, 저장 실패 → 500(이벤트 없음).",
+        "operationId": "regenerate_recommendation_api_patients__patient_id__recommendation_regenerate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate Recommendation",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/patients/{patient_id}/threads": {
+      "get": {
+        "description": "그 환자의 스레드, `created_at` 내림차순(같으면 ID 내림차순). 없는 환자 → 404.",
+        "operationId": "get_threads_api_patients__patient_id__threads_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ThreadOut"
+                  },
+                  "title": "Response Get Threads Api Patients  Patient Id  Threads Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Threads",
+        "tags": [
+          "threads"
+        ]
+      },
+      "post": {
+        "description": "그 환자의 새 스레드를 제목 없이 만든다(본문 없음). 없는 환자 → 404.",
+        "operationId": "post_thread_api_patients__patient_id__threads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Thread",
+        "tags": [
+          "threads"
+        ]
+      }
+    },
+    "/api/photos": {
+      "get": {
+        "description": "그 끼니의 현재 식후 사진, `patient_id` 순. 계획 없음 → 404, 쿼리 누락·형식 오류 → 422.",
+        "operationId": "get_photos_api_photos_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "meal",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MealType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoStatusView"
+                  },
+                  "title": "Response Get Photos Api Photos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Photos",
+        "tags": [
+          "photos"
+        ]
+      },
+      "post": {
+        "description": "식후 사진을 등록한다. 기준 사진이 있으면 `queued`로 대기열에 넣고, 없으면 `waiting_baseline`.\n\n계획·환자 없음 404, 시연일 아님·발주 없음·쓰기 불가 상태 409, 상한 초과 413, 빈 파일·손상·\n미지원 형식·잘못된 폼 422(`patient_id` 64자 초과 포함).",
+        "operationId": "upload_post_photo_api_photos_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_post_photo_api_photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPhotoAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Post Photo",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/photos/{photo_id}/retry": {
+      "post": {
+        "description": "`failed` 현재 식후 사진을 다시 대기열에 넣는다.\n\n사진 없음 404, 기준 사진·현재 식후 사진 아님·`failed` 아님·시연일 끼니 아님 409,\n`photo_id` 64자 초과 422.",
+        "operationId": "retry_api_photos__photo_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Photo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetryAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/recommendations/{recommendation_id}": {
+      "patch": {
+        "description": "의사 편집을 병합해 저장한다.\n\n없음 404, active 아님 409 `not_editable`, 시각 불일치 409 `stale`, 항목 규칙 위반 422.",
+        "operationId": "patch_recommendation_api_recommendations__recommendation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recommendation_id",
+            "required": true,
+            "schema": {
+              "title": "Recommendation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendationPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Recommendation",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/{recommendation_id}/confirm": {
+      "post": {
+        "description": "고른 항목으로 처방을 만들고 카드를 `confirmed`로 바꾼다.\n\n오류 판정 순서: 빈 `item_ids` 422(요청 검증) → 없음 404 → active 아님 409 → stale 409 →\n카드에 없는 `item_id` 422.",
+        "operationId": "confirm_api_recommendations__recommendation_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recommendation_id",
+            "required": true,
+            "schema": {
+              "title": "Recommendation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/threads/{thread_id}/messages": {
+      "get": {
+        "description": "스레드의 지난 질문·답변과 실행 중 여부. 없는 스레드 → 404.\n\n`running`은 체크포인트를 읽기 전에 본다. 턴은 체크포인트를 쓴 뒤 예약을 풀므로\n`running=false`면 끝난 턴의 메시지가 모두 응답에 있다. 체크포인터가 열려 있지 않으면\n(lifespan 밖) `RuntimeError`로 500이다.",
+        "operationId": "get_thread_messages_api_threads__thread_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadMessagesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Thread Messages",
+        "tags": [
+          "threads"
+        ]
+      },
+      "post": {
+        "description": "질문을 보내 턴을 시작하고 이벤트를 SSE로 보낸다.\n\n없는 스레드 → 404, 실행 중 → 409(`thread_busy`), 종료 중 → 503, 본문 위반 → 422.",
+        "operationId": "post_thread_message_api_threads__thread_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "턴 이벤트 스트림(token·tool_start·tool_end·card_updated·done·error)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Thread Message",
+        "tags": [
+          "threads"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,117 @@
+/* 화면 ④ 사진 처리 상태 표: 회색 앱 바탕 위 흰 카드 */
+.table {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-spacing: 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+}
+
+.headCell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line-strong);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.cell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+
+/* 마지막 줄은 카드 테두리와 겹치지 않게 아래 선을 지운다 */
+.table tbody tr:last-child .cell {
+  border-bottom: 0;
+}
+
+.name {
+  display: block;
+  font-weight: 600;
+}
+
+.muted {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+
+/* 단계 점 진행: 8px 상자에 --radius-sm(8px)을 줘 원형 점을 만든다 */
+.stageItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stageItem::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-line-strong);
+}
+
+.stageItem[data-state="done"] {
+  color: var(--color-text);
+}
+
+.stageItem[data-state="done"]::before {
+  background: var(--color-primary);
+}
+
+.stageItem[data-state="current"] {
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.stageItem[data-state="current"]::before {
+  background: var(--color-accent);
+}
+
+.error {
+  display: grid;
+  gap: 4px;
+}
+
+.errorStage {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.errorGuide {
+  margin: 0;
+}
+
+.details {
+  color: var(--color-text-muted);
+}
+
+.summary {
+  cursor: pointer;
+}
+
+.raw {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
