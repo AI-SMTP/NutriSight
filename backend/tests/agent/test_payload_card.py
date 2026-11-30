@@ -107,7 +107,7 @@ def test_card_output_reuses_draft_item_schema() -> None:
         "요양병원",
         "한국어",
         "조회 도구로만",
-        "requires_clinical_review",
+        "status가 found가 아니면",
         "단정하지 않는다",
         "구조화 출력으로만",
         "초안",

@@ -61,7 +61,7 @@ from tests.jobs.support import TIMEOUT
 #   첫 요청(질문 하나, NS01·2026-11-26 scope) 본문에서 계산했다. 계산 당시의 입력은
 #   graph.SYSTEM_PROMPT, tools._TOOL_SPECS(이름·설명·인자 모델·순서), card_schema.DraftItem과
 #   langchain-anthropic 1.7.13 · langchain-core 1.8.5 · anthropic 2.14.0의 직렬화다.
-SYSTEM_TOOLS_SHA256 = "733b896a9461d0ad706ab5c2cb227ed6711f26f57880fea3f82047eeb23cc231"
+SYSTEM_TOOLS_SHA256 = "6b4953dcdf87ba37493d5bb708142225544c153173dd4f941b32021568132da7"
 FINGERPRINT_CHANGED = (
     "요청의 system·tools가 바뀌었다. 기존 스레드의 thinking 접두부가 깨질 수 있다. "
     "`docs/specs/agent-chat.md`의 리셋 절차를 따르고 상수를 갱신한다"

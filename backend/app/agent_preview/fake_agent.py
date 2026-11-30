@@ -80,7 +80,6 @@ class FakeAgentPreview:
                 "status": result.status.value,
                 "hit_count": len(result.hits),
                 "citations_verified": audit.all_verified,
-                "requires_clinical_review": result.requires_clinical_review,
             },
         )
         if result.status is RetrievalStatus.FOUND and audit.all_verified:

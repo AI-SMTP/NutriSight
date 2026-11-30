@@ -165,6 +165,8 @@ BM25 Raw OOS 거절률은 0.0%다. 1,159청크 전체 역조회는 100%였다.
 
 C는 오류 0건, Reranker fallback 0건이었고 512토큰 입력 절단이 16쌍 발생했다.
 
+`safe_search` 결합 OOS 차단 11/11은 평가셋 문장 기준이다. 차단 규칙은 정규식이라 표기만 바꾼 질의(`CKD4기`, `콩팥병`, 영어 표현, 영문 약물명 등)는 평가 당시 통과했다. #30에서 이 사례들을 막고 `tests/test_rag_scope_variants_30.py`로 고정했지만, 차단 목록은 여전히 보조 장치이고 최종 안전 경계는 의사의 처방 확정이다.
+
 **표 10. 분할별 Exact Evidence@3, GLIM Table 5 보정 후 (판본: v2.2 1,159청크)**
 
 | 분할 (정상 문항) | A. Large | B. Hybrid | C. Hybrid + Reranker |

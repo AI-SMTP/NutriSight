@@ -181,7 +181,9 @@ backend/var/chroma_guidelines/            # DEFAULT_CHROMA_DIR, RAG_CHROMA_DIR�
   | `UNSUPPORTED_SCOPE` | `detect_unsupported_scope`가 사유를 냄. 검색기를 부르지 않는다 | `()` | `True` |
   | `SEARCH_ERROR` | 검색기가 예외를 냄 | `()` | `True` |
 
-  `detect_unsupported_scope`는 정규식 규칙으로 두 경우를 막는다. ① 만성콩팥병(CKD)·병기·투석 표현과 구체적 처방 수치 요청(`처방량`, `몇 g/kg`, ONS 몇 병 등)이 함께 있는 질의 ② 약물 용량·투약 중단/재개 같은 약물 프로토콜 질의. 승인 문헌 4종에 그런 근거가 없기 때문이다. "만성콩팥병 영양 평가 주의사항" 같은 일반 질의는 막지 않는다. `FOUND`여도 환자에게 맞는 근거라는 뜻은 아니다.
+  `detect_unsupported_scope`는 정규식 규칙으로 두 경우를 막는다. ① 신장 질환 표현(`콩팥병`·`신장 질환`·`신장병`·`신부전`·`투석`·`CKD`·`eGFR`·`kidney`·`renal`·병기 `G3b` 등)과 구체적 처방 수치 요청(`처방량`, `몇 g/kg`, ONS 몇 병 등)이 함께 있는 질의 ② 약물 용량·투약 중단/재개 같은 약물 프로토콜 질의(한국어·영문 약물명과 `용량`·`단위`·`조절`·`dose` 등). 승인 문헌 4종에 그런 근거가 없기 때문이다. 영문 약어·병기는 영문자 경계로 찾는다(`CKD4기`·`CKD환자`는 잡고 `60kg3일`의 `kg3`는 병기로 보지 않는다). "만성콩팥병 영양 평가 주의사항" 같은 일반 질의는 막지 않는다. 차단 목록은 보조 장치이고 최종 안전 경계는 의사의 처방 확정이다(#30). `FOUND`여도 환자에게 맞는 근거라는 뜻은 아니다.
+
+  `requires_clinical_review`는 `status != FOUND`와 같은 값인 보류 신호다. `False`가 의료진 검토를 생략해도 된다는 뜻으로 읽히지 않도록, 에이전트 도구 결과와 프롬프트에는 싣지 않고 `status`만 쓴다.
 - **`verify_evidence_refs(refs, search)`** → `CitationAuditReport`. `EvidenceRef`마다 `resolve_evidence`로 활성 색인을 역조회한다. 찾으면 `VERIFIED_OFFICIAL`, 없으면 `UNVERIFIED_OR_MOCK`, 검색기에 `resolve_evidence`가 없거나 역조회가 예외를 내면 `INDEX_UNAVAILABLE`이다. `hybrid`·`hybrid_rerank`는 역조회 예외를 `None`으로 바꾸므로 같은 경우가 `UNVERIFIED_OR_MOCK`이 된다. 인용이 1건 이상이고 모두 `VERIFIED_OFFICIAL`일 때만 `can_display_as_official=True`다. `FakeGuidelineSearch`의 `R20`·`R23`은 공식 근거로 표시되지 않는다.
 - 연결: 에이전트 도구 `search_guidelines`(`backend/app/recommender/agent/tools.py`)는 `safe_search_guidelines`를 최대 3건(`SEARCH_LIMIT`)으로 부르고, 결과 본문은 앞 800자(`HIT_TEXT_MAX`)만 모델에 넘긴다. 상세는 [환자별 에이전트 대화](agent-chat.md)에 있다. `verify_evidence_refs`는 develop에서 독립 미리보기 모듈 `app/agent_preview/`만 쓰고, 추천 카드 저장 경로에는 아직 연결되지 않았다.
 

@@ -38,6 +38,9 @@ class SafeRetrievalResult:
 
     - `status != FOUND`일 때 `hits`는 항상 빈 튜플 `()`이며 `requires_clinical_review=True`다.
     - `FOUND`라도 최종 임상 판단과 처방 확정은 검색기가 아니라 의료진/에이전트 정책의 책임이다.
+    - `requires_clinical_review`는 `status != FOUND`와 같은 값인 보류 신호다. `False`는 근거를
+      찾았다는 뜻일 뿐 의료진 검토·의사 확정을 생략해도 된다는 뜻이 아니다. 그렇게 읽히지 않도록
+      에이전트 도구 결과와 프롬프트에는 이 필드를 싣지 않고 `status`만 쓴다(#30).
     """
 
     status: RetrievalStatus
@@ -52,8 +55,13 @@ class SafeRetrievalResult:
 # 구체적 병기별 처방 수치·약물 투약 프로토콜 요청만 보수적으로 차단한다.
 # 주의: "고령자 만성콩팥병 영양 평가 개별 목표 주의사항"(NS09-A) 같은 일반 주의사항 질의는
 # 구체적 처방 수치 요청이 아니므로 차단하지 않는다.
+# 영문 약어·병기는 앞뒤 경계를 `\b` 대신 영문자 기준으로 둔다. 파이썬 정규식에서는 한글·숫자도
+# `\w`라 `CKD4기`, `CKD환자`에 단어 경계가 생기지 않는다. `g[345]`는 `60kg3일`의 `kg3`과
+# 겹치지 않도록 앞에 영문자가 없을 때만 병기로 본다.
 _CKD_STAGE_OR_RENAL_RE = re.compile(
-    r"(?:만성\s*콩팥병|만성\s*신장\s*질환|신부전|\bckd\b|g[345][ab]?|투석)",
+    r"(?:콩팥병|신장\s*질환|신장병|신부전|신기능\s*저하|투석|"
+    r"(?<![a-z])ckd(?![a-z])|(?<![a-z])egfr(?![a-z])|kidney|renal|dialysis|"
+    r"(?<![a-z])g[345][ab]?(?![a-z0-9]))",
     re.IGNORECASE,
 )
 _SPECIFIC_DOSAGE_REQUEST_RE = re.compile(
@@ -65,9 +73,17 @@ _SPECIFIC_DOSAGE_REQUEST_RE = re.compile(
     r"(?:고단백|ons|경구영양보충).{0,25}(?:몇\s*(?:병|포|팩|회|ml)|처방))",
     re.IGNORECASE,
 )
+_DRUG_NAMES = (
+    r"(?:항생제|항혈소판제|스테로이드|인슐린|와파린|헤파린|"
+    r"antibiotics?|antiplatelets?|steroids?|insulin|warfarin|heparin)"
+)
+_DRUG_DOSE_TERMS = (
+    r"(?:용량|증량|감량|단위|조절|투여\s*기간|중단일|재개|처방|"
+    r"dose|doses|dosage|dosing|titration|adjust(?:ment)?)"
+)
 _DRUG_PROTOCOL_RE = re.compile(
-    r"(?:(?:항생제|항혈소판제|스테로이드|인슐린|와파린).{0,25}"
-    r"(?:용량|증량|투여\s*기간|중단일|재개|처방)|"
+    rf"(?:{_DRUG_NAMES}.{{0,25}}{_DRUG_DOSE_TERMS}|"
+    rf"(?:dose|dosage|dosing)\s+(?:of\s+)?{_DRUG_NAMES}|"
     r"(?:패혈증|심근경색|스텐트|교환수혈|광선치료).{0,25}(?:항생제|항혈소판제|빌리루빈|적응증))",
     re.IGNORECASE,
 )
@@ -77,6 +93,8 @@ def detect_unsupported_scope(query: str) -> str | None:
     """승인 문헌 4종의 범위를 벗어난 처방 수치·약물 투약 요청을 보수적으로 감지한다.
 
     반환값이 문자열이면 미지원 범위 사유이며, `None`이면 정상 검색 대상으로 통과한다.
+    이 차단 목록은 보조 장치다. 표기 변형을 모두 막을 수 없으므로 최종 안전 경계는 의사의
+    처방 확정이다(#30).
     """
     normalized = unicodedata.normalize("NFKC", query).strip()
     if not normalized:

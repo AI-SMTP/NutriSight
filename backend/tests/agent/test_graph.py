@@ -162,7 +162,7 @@ def test_system_prompt_has_no_patient_or_date(prompt: str) -> None:
         "처방 검토",
         "한국어",
         "도구로만",
-        "requires_clinical_review",
+        "status가 found가 아니면",
         "단정하지 않는다",
         "초안",
         "확정은 의사가 화면에서",
@@ -403,3 +403,9 @@ async def test_recursion_limit_error_is_not_wrapped() -> None:
 
     with pytest.raises(GraphRecursionError):
         await run_turn(ScriptedModel(script=looping), make_scope(), "질문")
+
+
+@pytest.mark.parametrize("prompt", [SYSTEM_PROMPT, CARD_SYSTEM_PROMPT], ids=["chat", "card"])
+def test_prompts_do_not_reference_clinical_review_flag(prompt: str) -> None:
+    """검색 결과의 보류 신호는 status 하나다. 검토 생략으로 읽히는 플래그를 쓰지 않는다(#30)."""
+    assert "requires_clinical_review" not in prompt

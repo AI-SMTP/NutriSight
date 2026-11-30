@@ -96,7 +96,7 @@ backend/tests/agent/                   도구·그래프·스트림·복구·요
 | 도구 | 인자 | 동작 |
 | --- | --- | --- |
 | `get_intake_summary` | `days` 1~14 | 기간 요약(일별 환산율·기록 끼니 수, 경고, 자주 남긴 메뉴)과 현재 카드(상태·항목·주의 문구) 또는 `null` |
-| `search_guidelines` | `query` 1~200자 | `safe_search_guidelines`로 최대 3건. 문서 ID·절·본문 앞 800자·링크, `requires_clinical_review`, `abstain_reason` |
+| `search_guidelines` | `query` 1~200자 | `safe_search_guidelines`로 최대 3건. 문서 ID·절·본문 앞 800자·링크, `abstain_reason`. 보류 신호는 `status` 하나다(#30) |
 | `draft_prescription` | `items` 1~100개(`DraftItem[]`) | `edit_by_chat`으로 카드의 새 항목 전체를 저장 |
 
 - `DraftItem`: `item_id`, `type`(처방 유형 7종), `title`, `detail`, `duration_days`, `review_date`, `evidence: EvidenceIn[]`(`doc_id`, `section`). `added_by`는 받지 않는다. 길이·범위 제약은 필드가 아니라 저장 전 `validate_items`가 검사한다.
@@ -129,7 +129,7 @@ backend/tests/agent/                   도구·그래프·스트림·복구·요
 ### 그래프와 프롬프트
 
 - `build_chat_agent(model, tools, checkpointer)`는 `create_agent(model, tools, system_prompt=SYSTEM_PROMPT, checkpointer=..., middleware=[ModelErrorBoundary()])`에 `recursion_limit = 20`(모델·도구 단계 합계)을 붙인다. 넘으면 `GraphRecursionError`이고 `error`(`tool_limit`)다. `response_format`은 주지 않는다.
-- `SYSTEM_PROMPT`는 환자·날짜·카드를 넣지 않는 상수다. 역할(요양병원 의사의 처방 검토 보조), 한국어 답변, 환자 정보는 도구로만 확인, 근거가 없거나 `requires_clinical_review`면 단정하지 않기, 카드를 고치기 전에 조회하고 조회와 수정을 한 응답에서 함께 부르지 않기, 초안까지만 만들고 확정은 의사가 화면에서 한다는 내용을 담는다.
+- `SYSTEM_PROMPT`는 환자·날짜·카드를 넣지 않는 상수다. 역할(요양병원 의사의 처방 검토 보조), 한국어 답변, 환자 정보는 도구로만 확인, 가이드라인 검색 `status`가 `found`가 아니면 단정하지 않기, 카드를 고치기 전에 조회하고 조회와 수정을 한 응답에서 함께 부르지 않기, 초안까지만 만들고 확정은 의사가 화면에서 한다는 내용을 담는다.
 - **카드 구조화 출력 그래프** `build_card_agent(model, scope)`: `create_agent(..., response_format=ProviderStrategy(CardOutput))`, 체크포인터 없음, 프롬프트는 `CARD_SYSTEM_PROMPT`다. 도구는 읽기 도구(`get_intake_summary`·`search_guidelines`, `build_read_tools`)만 붙인다. `draft_prescription`은 기존 카드를 고치게 되므로 받지 않는다. `CardOutput`은 `items: DraftItem[]`, `cautions: str[]`이고 `to_generated_card()`가 `added_by = agent`인 `GeneratedCard`로 바꾼다. `RECOMMENDER=real`일 때 `AgentRecommendationGenerator`(`recommender/agent_generator.py`)가 이 그래프로 카드 한 장을 만든다. 대화(`AGENT`)와 무관하게 `AGENT_*` 설정으로 실제 모델을 따로 만들며, 기본값 `fake`에서는 쓰이지 않는다(`docs/specs/patient-recommendation-api.md`의 "실제 생성기"). 테스트와 확인 스크립트도 이 그래프를 쓴다.
 - `ProviderStrategy`를 명시하는 이유: 5.5 계열 모델(Opus 5.5·Sonnet 5.5)은 `tool_choice` `any`/`tool`을 400으로 거부한다. `ToolStrategy`는 `any`를 보내고, `ProviderStrategy`는 `tool_choice` 없이 `output_config.format`을 보낸다. 자동 선택은 모델 프로필에 기대므로 명시한다. 모델이 스키마에 맞지 않는 본문을 내면 `ModelCallError`(원인 `StructuredOutputValidationError`)가 된다.
 - **모델 호출 오류 경계** `ModelErrorBoundary.awrap_model_call`은 `handler(request)`의 `Exception`을 `ModelCallError`(예외 종류 이름만 담음, `raise ... from err`)로 감싸 다시 던진다. `CancelledError`는 잡지 않고 요청·응답은 바꾸지 않으므로 접두부에 영향이 없다. 이로써 모델 호출 실패(`model_error`)와 그래프·체크포인터 실패(`internal_error`)를 가른다.
