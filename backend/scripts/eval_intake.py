@@ -6,19 +6,19 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from anthropic import AsyncAnthropic
-
-from app.config import Settings
+from app.config import ConfigError, Settings
 from app.intake.claude_estimator import ClaudeIntakeEstimator
 from app.intake.types import EstimationError, EstimationRequest, SlotSpec
+from app.wiring import build_claude_estimator
+
+
+def build_estimator(settings: Settings, *, image_root: Path) -> ClaudeIntakeEstimator:
+    """앱과 같은 생성 함수로 추정기를 만든다(모델·timeout·재시도 설정이 같다)."""
+    return build_claude_estimator(settings, image_root=image_root)
 
 
 async def run(request_path: Path, image_root: Path) -> None:
     settings = Settings()
-    key = settings.anthropic_api_key
-
-    if key is None or not key.get_secret_value().strip():
-        raise ValueError("Set ANTHROPIC_API_KEY before running evaluation")
 
     request_path = request_path.resolve()
     data = json.loads(request_path.read_text(encoding="utf-8-sig"))
@@ -30,17 +30,11 @@ async def run(request_path: Path, image_root: Path) -> None:
         slots=tuple(SlotSpec(**slot) for slot in data["slots"]),
     )
 
-    async with AsyncAnthropic(
-        api_key=key.get_secret_value().strip(),
-        base_url="https://api.anthropic.com",
-        timeout=60.0,
-        max_retries=0,
-    ) as client:
-        estimator = ClaudeIntakeEstimator(
-            client=client,
-            allowed_image_root=image_root.resolve(),
-        )
+    estimator = build_estimator(settings, image_root=image_root)
+    try:
         result = await estimator.estimate(request)
+    finally:
+        await estimator.aclose()
 
     print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
 
@@ -53,8 +47,8 @@ def main() -> None:
 
     try:
         asyncio.run(run(args.request, args.image_root))
-    except (OSError, ValueError, KeyError, TypeError, EstimationError) as error:
-        parser.exit(1, f"Intake evaluation failed: {error}\\n")
+    except (OSError, ValueError, KeyError, TypeError, ConfigError, EstimationError) as error:
+        parser.exit(1, f"Intake evaluation failed: {error}\n")
 
 
 if __name__ == "__main__":

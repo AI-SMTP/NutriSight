@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
@@ -100,3 +100,14 @@ class IntakeEstimator(Protocol):
     name: str
 
     async def estimate(self, request: EstimationRequest) -> EstimationResult: ...
+
+
+@runtime_checkable
+class ClosableEstimator(Protocol):
+    """닫아야 할 자원(HTTP 클라이언트 등)을 가진 추정기. 선택 계약이다.
+
+    앱 종료 때 분석 워커를 멈춘 뒤 `aclose()`를 한 번 부른다. 자원이 없는 어댑터(Fake)는
+    구현하지 않는다.
+    """
+
+    async def aclose(self) -> None: ...

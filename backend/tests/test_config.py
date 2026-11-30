@@ -88,6 +88,8 @@ def test_settings_pipeline_defaults(clean_settings_env: pytest.MonkeyPatch) -> N
     assert settings.intake_workers == 2
     assert settings.intake_timeout_s == pytest.approx(60.0)
     assert settings.intake_auto_retries == 1
+    assert settings.intake_retry_delay_s == pytest.approx(2.0)
+    assert settings.intake_model == "claude-sonnet-5-5"
     assert settings.upload_max_bytes == 10_485_760
     assert settings.fake_intake_scenarios == {}
 
@@ -96,6 +98,8 @@ def test_settings_reads_pipeline_overrides(clean_settings_env: pytest.MonkeyPatc
     clean_settings_env.setenv("INTAKE_WORKERS", "3")
     clean_settings_env.setenv("INTAKE_TIMEOUT_S", "0.5")
     clean_settings_env.setenv("INTAKE_AUTO_RETRIES", "0")
+    clean_settings_env.setenv("INTAKE_RETRY_DELAY_S", "0")
+    clean_settings_env.setenv("INTAKE_MODEL", "claude-opus-5-5")
     clean_settings_env.setenv("UPLOAD_MAX_BYTES", "1")
     clean_settings_env.setenv("FAKE_INTAKE_SCENARIOS", '{"o1": "error", "o2": "success"}')
 
@@ -104,6 +108,8 @@ def test_settings_reads_pipeline_overrides(clean_settings_env: pytest.MonkeyPatc
     assert settings.intake_workers == 3
     assert settings.intake_timeout_s == pytest.approx(0.5)
     assert settings.intake_auto_retries == 0
+    assert settings.intake_retry_delay_s == 0
+    assert settings.intake_model == "claude-opus-5-5"
     assert settings.upload_max_bytes == 1
     assert settings.fake_intake_scenarios == {"o1": "error", "o2": "success"}
 
@@ -115,6 +121,8 @@ def test_settings_reads_pipeline_overrides(clean_settings_env: pytest.MonkeyPatc
         ("INTAKE_TIMEOUT_S", "0", "intake_timeout_s"),
         ("INTAKE_TIMEOUT_S", "-1", "intake_timeout_s"),
         ("INTAKE_AUTO_RETRIES", "-1", "intake_auto_retries"),
+        ("INTAKE_RETRY_DELAY_S", "-1", "intake_retry_delay_s"),
+        ("INTAKE_MODEL", "", "intake_model"),
         ("UPLOAD_MAX_BYTES", "0", "upload_max_bytes"),
         ("AGENT_MAX_TOKENS", "0", "agent_max_tokens"),
         ("AGENT_TURN_TIMEOUT_S", "0", "agent_turn_timeout_s"),

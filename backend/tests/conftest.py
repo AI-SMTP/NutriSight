@@ -46,6 +46,9 @@ SETTING_ENV_DEFAULTS: dict[str, str] = {
     "INTAKE_WORKERS": "2",
     "INTAKE_TIMEOUT_S": "60",
     "INTAKE_AUTO_RETRIES": "1",
+    # 기본값은 2초지만 실제 런타임을 쓰는 API 테스트가 재시도마다 기다리지 않게 0으로 둔다.
+    "INTAKE_RETRY_DELAY_S": "0",
+    "INTAKE_MODEL": "claude-sonnet-5-5",
     "UPLOAD_MAX_BYTES": "10485760",
     "FAKE_INTAKE_SCENARIOS": "{}",
     "AGENT": "fake",

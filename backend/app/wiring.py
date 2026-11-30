@@ -50,6 +50,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dotenv import dotenv_values
@@ -71,6 +72,8 @@ from app.services.runtime import AppRuntime
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
+
+    from app.intake.claude_estimator import ClaudeIntakeEstimator
 
 # 키를 보낼 Anthropic API 호스트. Anthropic 클라이언트를 만드는 생성 함수(`_build_claude`,
 # `_build_real_agent_model`)마다 명시한다. 지정하지 않으면 SDK·langchain-anthropic이
@@ -109,20 +112,34 @@ def _build_fake_estimator(settings: Settings) -> IntakeEstimator:
 
 
 def _build_claude(settings: Settings) -> IntakeEstimator:
+    image_root = storage_paths(settings).photos_dir
+    return build_claude_estimator(settings, image_root=image_root)
+
+
+def build_claude_estimator(settings: Settings, *, image_root: Path) -> ClaudeIntakeEstimator:
+    """`INTAKE_MODEL`의 Claude 섭취 추정기를 만든다. 앱과 평가 스크립트가 함께 쓴다.
+
+    키가 없거나 비면 `ConfigError`. SDK `timeout`은 `INTAKE_TIMEOUT_S`와 같은 값이다. 실행기의
+    `asyncio.wait_for`가 전처리를 포함한 추정 한 번 전체의 상한이고, SDK 값은 httpx 단계별
+    (connect·read 등) 상한이라 실행기보다 늦게 끝나는 일이 없다. SDK 재시도(`max_retries=0`)는
+    끄고 재시도는 실행기(`INTAKE_AUTO_RETRIES`·`INTAKE_RETRY_DELAY_S`)만 한다. `base_url`은
+    `ANTHROPIC_BASE_URL`로 고정한다(이유는 상수 주석). 클라이언트는 추정기의 `aclose()`가 닫는다.
+    """
     api_key = _require_anthropic_key(settings, "INTAKE_ADAPTER=claude")
 
     from anthropic import AsyncAnthropic
 
     from app.intake.claude_estimator import ClaudeIntakeEstimator
 
-    image_root = storage_paths(settings).photos_dir.resolve()
     client = AsyncAnthropic(
         api_key=api_key,
         base_url=ANTHROPIC_BASE_URL,
-        timeout=60.0,
+        timeout=settings.intake_timeout_s,
         max_retries=0,
     )
-    return ClaudeIntakeEstimator(client=client, allowed_image_root=image_root)
+    return ClaudeIntakeEstimator(
+        client=client, allowed_image_root=image_root.resolve(), model=settings.intake_model
+    )
 
 
 def _read_rag_env(name: str, default: str = "") -> str:

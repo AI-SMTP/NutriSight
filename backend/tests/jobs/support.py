@@ -220,6 +220,7 @@ class PipelineEnvs:
         locks: PatientLocks | None = None,
         timeout_s: float = TIMEOUT,
         auto_retries: int = 1,
+        retry_delay_s: float = 0.0,
         intake_log: Path | None = None,
     ) -> PipelineEnv:
         fake_now = FakeNow(APP_NOW)
@@ -245,6 +246,7 @@ class PipelineEnvs:
             recommendation_deps=rec_deps,
             timeout_s=timeout_s,
             auto_retries=auto_retries,
+            retry_delay_s=retry_delay_s,
         )
         write_photo_files(self._db, self._var_dir)
         env = PipelineEnv(db=self._db, runtime=runtime, deps=deps)

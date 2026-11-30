@@ -68,6 +68,11 @@ class PipelineDeps:
     recommendation_deps: RecommendationDeps
     timeout_s: float  # 추정 호출 한 번의 시간 제한(초), 설정 `intake_timeout_s`
     auto_retries: int  # `EstimationError`·시간 초과 뒤 다시 부르는 횟수, 설정 `intake_auto_retries`
+    retry_delay_s: float  # 다시 부르기 전 대기(초), 설정 `intake_retry_delay_s`. 0이면 바로 부른다
+
+
+# 재시도 전 대기. 테스트가 실제로 기다리지 않도록 모듈 이름으로 바꿔 쓴다.
+_retry_sleep = asyncio.sleep
 
 
 @dataclass(frozen=True)
@@ -193,7 +198,8 @@ def _resolve_images(deps: PipelineDeps, ctx: JobContext) -> tuple[Path, Path] | 
 
 
 async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
-    """시간 제한 안에서 추정기를 부른다. `EstimationError`·시간 초과면 `auto_retries`회 다시 부른다.
+    """시간 제한 안에서 추정기를 부른다. `EstimationError`·시간 초과면 `retry_delay_s`초 기다렸다가
+    `auto_retries`회 다시 부른다(429·529 같은 일시 장애에 바로 다시 부르지 않도록).
 
     결과(검증 전), 형식 오류면 바로 `_Rejected`, 모두 실패했을 때 `_Failure`를 돌려준다.
     그 밖의 예외는 올린다.
@@ -215,6 +221,8 @@ async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
             request.meal_order_id,
             reason,
         )
+        if attempt < deps.auto_retries and deps.retry_delay_s > 0:
+            await _retry_sleep(deps.retry_delay_s)
     return _Failure(reason)
 
 
