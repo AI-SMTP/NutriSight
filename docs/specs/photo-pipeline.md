@@ -145,6 +145,8 @@ frontend/               playwright.real.config.ts, tests/e2e-real/
    - `Image.open`(형식 `JPEG`·`PNG`·`WEBP`만) → 픽셀 수 확인 → `verify()` → 다시 열어 픽셀 읽기. HEIC·GIF·텍스트는 거부한다.
    - `Image.MAX_IMAGE_PIXELS`(Pillow 기본값)를 유지하고 `DecompressionBombWarning`도 오류로 바꿔 거부한다.
    - `ImageOps.exif_transpose`로 방향을 적용하고 RGB로 바꿔 JPEG(품질 90)로 다시 인코딩한다. 메타데이터는 남기지 않는다.
+   - 방향을 적용한 뒤 긴 변이 `STORED_MAX_SIDE`(3072px)를 넘으면 비율을 유지해 LANCZOS로 줄인다. 작은 사진은 키우지 않는다. 다시 인코딩한 결과가 어댑터 파일 크기 상한(10 MiB)을 넘으면 거부한다.
+   - 상한 값은 `app/intake/image_limits.py`에 모아 Claude 어댑터 전처리와 함께 쓴다. 저장 상한(긴 변 3072px, 정사각형이어도 약 940만 픽셀)이 어댑터 상한(긴 변 8192px, 2,400만 픽셀, 10 MiB) 안에 들기 때문에, 업로드를 통과한 사진은 분석 단계에서 크기 때문에 거부되지 않는다(#35).
    - 실패는 `InvalidImageError`이며 422다.
 3. `new_photo_id()`를 만들어 `save_photo_bytes`로 `<photo_id>.jpg`를 먼저 쓰고, `run_write`로 서비스 검사와 행 삽입을 한 트랜잭션에서 실행한다.
 4. `run_write`가 예외로 끝나면(검사 실패든 커밋 실패든 롤백됐다) `save_then_write`가 그 파일을 지운다. 없으면 무시하고 삭제 실패는 WARNING 로그다. 성공하면 지우지 않는다.
