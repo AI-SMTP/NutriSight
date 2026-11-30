@@ -79,7 +79,7 @@ backend/tests/agent/                   도구·그래프·스트림·복구·요
 | 설정(환경 변수) | 기본값 | 뜻 |
 | --- | --- | --- |
 | `AGENT` | `fake` | `AGENT_MODELS` 이름(`fake`, `real`) |
-| `AGENT_MODEL` | `claude-opus-5-5` | `real`의 모델 ID |
+| `AGENT_MODEL` | `claude-sonnet-5-5` | `real`의 모델 ID (제안안. 2026-11-30 Opus 5.5에서 바꿨다) |
 | `AGENT_EFFORT` | `medium` | `low`·`medium`·`high` |
 | `AGENT_MAX_TOKENS` | `8000` (1 이상) | 응답 한 번의 상한(thinking 포함) |
 | `AGENT_TURN_TIMEOUT_S` | `120` (0 초과) | 대화 한 턴의 시간 제한 |
@@ -284,6 +284,15 @@ R2 판정:
 
 패키지: langchain 1.5.2, langchain-anthropic 1.7.13, langgraph 1.2.24, anthropic 2.14.0. R2에서 다시 실리지 않은 1개는 마지막 응답의 것이라 뒤 요청이 없었다. 미검증이 없어 `effort=high` 재실행은 일어나지 않았다.
 
+2026-11-30 기본 모델을 Sonnet 5.5로 바꾸면서 카드 프롬프트를 보강한 뒤 다시 실행한 결과도 모두 통과다.
+
+| 확인 | 결과 | 모델 | effort | 입력/출력 토큰 | thinking 받음/다시 실림 |
+| --- | --- | --- | --- | --- | --- |
+| R1 구조화 출력 | 통과 | claude-sonnet-5-5 | medium | 11,756 / 1,210 | 1 / 0 |
+| R2 thinking 왕복 | 통과 | claude-sonnet-5-5 | medium | 38,843 / 3,560 | 3 / 2 |
+
+R1의 다시 실림 0은 받은 thinking이 마지막 응답의 것이라 뒤 요청이 없었기 때문이다(R1은 미검증 판정 대상이 아니다).
+
 ## 구현 중 스펙과 달라진 점 (계획의 제안 D1~D10 중 코드에 남은 것)
 
 | # | 내용 |
@@ -315,7 +324,7 @@ R2 판정:
 - 가이드라인 근거는 `GuidelineSearch` 계약 그대로이며 대화가 만든 항목의 근거는 역추적 검증하지 않는다(`resolve_evidence`는 별도 이슈). 화면이 이를 공식 근거로 보일지는 그 이슈와 함께 정하는 것을 제안한다.
 - `PATIENT_DATA=fake`로 띄우면 요약은 Fake, 카드는 `app.db`에서 읽는다(화면 API와 같은 기존 한계).
 - `PatientDataPort.update_recommendation`을 부르는 실행 경로가 없다. 대화 에이전트와 실제 카드 생성기 모두 쓰지 않으며, 포트에 낙관적 잠금을 더할지 메서드를 정리할지는 팀이 정하는 것을 제안한다.
-- 기본 모델 `claude-opus-5-5`로 R1·R2가 통과했다. 비용·지연 때문에 `claude-sonnet-5-5`로 바꿀지는 팀이 정하는 것을 제안한다(바꾸면 확인 스크립트를 다시 실행한다). 카드 생성(`RECOMMENDER=real`)과 대화가 `AGENT_MODEL`·`AGENT_EFFORT`·`AGENT_MAX_TOKENS`·`AGENT_TURN_TIMEOUT_S`를 함께 쓰므로 바꾸면 둘 다 바뀐다.
+- 기본 모델을 `claude-sonnet-5-5`로 바꾸는 것을 제안한다(2026-11-30). Opus 5.5와 카드 생성을 비교한 결과는 `docs/specs/patient-recommendation-api.md`의 "모델 비교"에 있다. 모델을 바꾸면 확인 스크립트를 다시 실행한다. 카드 생성(`RECOMMENDER=real`)과 대화가 `AGENT_MODEL`·`AGENT_EFFORT`·`AGENT_MAX_TOKENS`·`AGENT_TURN_TIMEOUT_S`를 함께 쓰므로 바꾸면 둘 다 바뀐다.
 - 대화가 만든 항목의 근거(`doc_id`, `section`)는 길이만 검사한다. 같은 스레드에서 `search_guidelines`가 실제로 돌려준 근거인지는 확인하지 않아, 모델이 조회하지 않은 근거도 카드에 저장될 수 있다.
 - 대화는 의사 항목(`added_by=doctor`)을 지울 수 없지만 `item_id`가 같으면 본문(제목·내용·기간·재평가일)은 고칠 수 있다. 본문 수정을 막을지, 수정 표시를 남길지는 팀이 정하는 것을 제안한다.
 - 상한은 스레드당 실행 하나, 턴 시간, 단계 수(20)뿐이다. 서로 다른 스레드의 동시 턴 수, 스레드 수, 대화 길이, 한 응답 안의 병렬 도구 호출 수에는 상한이 없어 실제 모델의 호출 비용이 늘 수 있다.

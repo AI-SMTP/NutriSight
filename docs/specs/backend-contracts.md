@@ -107,7 +107,7 @@ backend/
    | `PATIENT_DATA` | `sqlite` (`fake`도 등록) | `PATIENT_DATA_PORTS` | `patient_data` |
    | `RECOMMENDER` | `fake` (`real`도 등록) | `RECOMMENDATION_GENERATORS` | `recommendation_generator` |
    | `AGENT` | `fake` | `AGENT_MODELS` | `ChatDeps.model` (`Components.agent_model`). `app.state.chat_deps`에 둔다 |
-   | `AGENT_MODEL` | `claude-opus-5-5` | — | `AGENT=real`의 모델 ID. `RECOMMENDER=real`도 같은 값을 쓴다 |
+   | `AGENT_MODEL` | `claude-sonnet-5-5` | — | `AGENT=real`의 모델 ID. `RECOMMENDER=real`도 같은 값을 쓴다 |
    | `AGENT_EFFORT` | `medium` (`low`·`medium`·`high`) | — | `AGENT=real`의 `reasoning_effort`. `RECOMMENDER=real`도 같은 값을 쓴다 |
    | `AGENT_MAX_TOKENS` | `8000` (1 이상) | — | `AGENT=real`의 응답 한 번 상한(thinking 포함). `RECOMMENDER=real`도 같은 값을 쓴다 |
    | `AGENT_TURN_TIMEOUT_S` | `120` (0 초과) | — | `ChatDeps.turn_timeout_s`: 대화 한 턴의 시간 제한. `real` 모델의 HTTP 상한에도 쓴다. `RECOMMENDER=real` 모델의 HTTP 상한도 같은 값이다 |
