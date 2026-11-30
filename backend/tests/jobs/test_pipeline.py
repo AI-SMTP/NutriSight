@@ -15,6 +15,7 @@ import pytest
 
 from app.intake.fake import DEFAULT_FRACTIONS
 from app.intake.types import EstimationError, EstimationResponseError, SlotStatus
+from app.jobs import pipeline as pipeline_module
 from app.jobs.pipeline import process_photo
 from app.nutrition.types import AlertLevel, MealType
 from app.services.meals import register_baseline
@@ -253,6 +254,72 @@ async def test_failure_error_is_truncated_to_300_chars(
     assert error is not None and len(error) == 300
 
 
+def _rejected(raw: str = "{broken") -> EstimationResponseError:
+    return EstimationResponseError(
+        "slot IDs do not match", model_id="mock-model", latency_ms=7, raw_response=raw
+    )
+
+
+@pytest.fixture
+def retry_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """재시도 전 대기를 실제로 기다리지 않고 기록만 한다."""
+    sleeps: list[float] = []
+
+    async def record(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr(pipeline_module, "_retry_sleep", record)
+    return sleeps
+
+
+async def test_retry_waits_delay_before_each_retry(
+    envs: PipelineEnvs, service_db: Path, retry_sleeps: list[float]
+) -> None:
+    photo_id = add_post_photo(service_db)
+    estimator = ScriptedEstimator([EstimationError("overloaded")])
+    env = envs(estimator=estimator, auto_retries=2, retry_delay_s=1.5)
+
+    await _run(photo_id, env)
+
+    assert len(estimator.calls) == 3
+    assert retry_sleeps == [1.5, 1.5]  # 마지막 실패 뒤에는 기다리지 않는다
+
+
+async def test_retry_after_timeout_also_waits(
+    envs: PipelineEnvs, service_db: Path, retry_sleeps: list[float]
+) -> None:
+    photo_id = add_post_photo(service_db)
+    estimator = ScriptedEstimator(gate=asyncio.Event())  # 풀리지 않는다
+    env = envs(estimator=estimator, timeout_s=0.05, retry_delay_s=0.5)
+
+    await _run(photo_id, env)
+
+    assert retry_sleeps == [0.5]
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "retry_delay_s"),
+    [
+        pytest.param([EstimationError("down")], 0.0, id="zero-delay"),
+        pytest.param([success], 1.0, id="success"),
+        pytest.param([_rejected()], 1.0, id="rejected-response"),
+    ],
+)
+async def test_retry_delay_is_skipped_without_retry(
+    envs: PipelineEnvs,
+    service_db: Path,
+    retry_sleeps: list[float],
+    outcomes: list,
+    retry_delay_s: float,
+) -> None:
+    photo_id = add_post_photo(service_db)
+    env = envs(estimator=ScriptedEstimator(outcomes), retry_delay_s=retry_delay_s)
+
+    await _run(photo_id, env)
+
+    assert retry_sleeps == []
+
+
 # 결과 검증 -------------------------------------------------------------------
 
 
@@ -271,12 +338,6 @@ async def test_invalid_response_fails_and_is_logged(envs: PipelineEnvs, service_
     assert slot_intakes(service_db) == []
     lines = env.deps.intake_log.read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["raw_response"] for line in lines] == ["bad-fraction"]
-
-
-def _rejected(raw: str = "{broken") -> EstimationResponseError:
-    return EstimationResponseError(
-        "slot IDs do not match", model_id="mock-model", latency_ms=7, raw_response=raw
-    )
 
 
 @pytest.mark.parametrize("auto_retries", [0, 1, 2])

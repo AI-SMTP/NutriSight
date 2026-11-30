@@ -28,6 +28,8 @@ DEFAULT_RECOMMENDATION_TIMEOUT_S = 120.0
 DEFAULT_INTAKE_WORKERS = 2
 DEFAULT_INTAKE_TIMEOUT_S = 60.0
 DEFAULT_INTAKE_AUTO_RETRIES = 1
+DEFAULT_INTAKE_RETRY_DELAY_S = 2.0
+DEFAULT_INTAKE_MODEL = "claude-sonnet-5-5"
 DEFAULT_UPLOAD_MAX_BYTES = 10_485_760  # 10 MiB
 DEFAULT_AGENT = "fake"
 DEFAULT_AGENT_MODEL = "claude-opus-5-5"
@@ -70,10 +72,14 @@ class Settings(BaseSettings):
     # `meal_order_id → FakeScenario 값`(JSON). 값 검사는 `wiring`이 `FakeEstimator`를 만들 때 한다.
     fake_intake_scenarios: dict[str, str] = Field(default_factory=dict)
     # 사진 분석 작업 설정(스펙 3.9): 워커 수 = 동시 섭취 추정 호출 수, 한 번의 시간 제한(초),
-    # 실패 때 자동 재시도 횟수, 업로드 파일 크기 상한(바이트).
+    # 실패 때 자동 재시도 횟수, 재시도 전 대기(초), 업로드 파일 크기 상한(바이트).
+    # 시간 제한은 Claude SDK timeout에도 같은 값으로 쓴다(SDK는 재시도하지 않는다).
     intake_workers: int = Field(default=DEFAULT_INTAKE_WORKERS, ge=1)
     intake_timeout_s: float = Field(default=DEFAULT_INTAKE_TIMEOUT_S, gt=0)
     intake_auto_retries: int = Field(default=DEFAULT_INTAKE_AUTO_RETRIES, ge=0)
+    intake_retry_delay_s: float = Field(default=DEFAULT_INTAKE_RETRY_DELAY_S, ge=0)
+    # `INTAKE_ADAPTER=claude`가 부르는 모델 ID
+    intake_model: str = Field(default=DEFAULT_INTAKE_MODEL, min_length=1)
     upload_max_bytes: int = Field(default=DEFAULT_UPLOAD_MAX_BYTES, gt=0)
     # 대화 에이전트 설정(대화 스펙 3.8): 채팅 모델 등록부 이름, `real`의 모델 ID·effort·응답 한 번의
     # 토큰 상한(thinking 포함), 대화 한 턴의 시간 제한(초), 가짜 모델의 답변 조각 간격(초).

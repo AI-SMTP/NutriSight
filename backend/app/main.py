@@ -29,6 +29,7 @@ from app.api.recommendations import router as recommendations_router
 from app.api.threads import router as threads_router
 from app.api.write_flows import new_normalize_slots
 from app.config import Settings, StoragePaths, resolve_demo_date, storage_paths
+from app.intake.types import ClosableEstimator, IntakeEstimator
 from app.jobs.pipeline import PipelineDeps
 from app.jobs.recovery import recover_pending_rises
 from app.jobs.runner import IntakeJobRunner
@@ -58,6 +59,7 @@ def _make_lifespan(
     runner: IntakeJobRunner,
     recommendation_deps: RecommendationDeps,
     checkpointer: CheckpointerSlot,
+    estimator: IntakeEstimator,
 ) -> Lifespan:
     """시연일 형식 검사 → 앱 잠금 → `ensure_storage` → 체크포인터 열기 → 버스 루프 묶기 → 시계
     고정 → 사진 복구 → 추천 누락 복구 → 워커 시작 → 서비스 → 런타임 종료 → 체크포인터 닫기 →
@@ -85,6 +87,9 @@ def _make_lifespan(
     사진 복구(`runner.recover`, 스펙 3.7)와 추천 누락 복구(`recover_pending_rises`, 3.7a)는 요청을
     받기 전, 워커가 없을 때 한 번 실행한다. 복구가 띄운 훅 태스크와 워커는 앱 소유 태스크라
     종료 때 `runtime.aclose`가 함께 취소한다.
+
+    섭취 추정기가 `ClosableEstimator`(Claude 어댑터 등)이면 런타임 종료 뒤(워커가 멈춘 뒤)
+    체크포인터 닫기 전에 `aclose()`로 HTTP 클라이언트를 닫는다. 실패해도 뒤 단계는 실행된다.
     """
 
     @asynccontextmanager
@@ -95,11 +100,13 @@ def _make_lifespan(
         resolve_demo_date(None, settings, today)
         lock = AppLock(paths.app_lock)
         lock.acquire()
-        # 정리는 등록 역순이다: 런타임 종료 → 체크포인터 닫기 → 잠금 해제. 앞 단계가 실패해도
-        # 뒤 단계는 실행된다.
+        # 정리는 등록 역순이다: 런타임 종료 → 추정기 닫기 → 체크포인터 닫기 → 잠금 해제.
+        # 앞 단계가 실패해도 뒤 단계는 실행된다.
         async with AsyncExitStack() as cleanup:
             cleanup.callback(lock.release)
             checkpoints = await cleanup.enter_async_context(AsyncExitStack())
+            if isinstance(estimator, ClosableEstimator):
+                cleanup.push_async_callback(estimator.aclose)
             cleanup.push_async_callback(runtime.aclose)
             ensure_storage(settings)
             saver = await checkpoints.enter_async_context(
@@ -189,6 +196,7 @@ def _build_services(
         recommendation_deps=recommendation_deps,
         timeout_s=settings.intake_timeout_s,
         auto_retries=settings.intake_auto_retries,
+        retry_delay_s=settings.intake_retry_delay_s,
     )
     return recommendation_deps, IntakeJobRunner(pipeline_deps, workers=settings.intake_workers)
 
@@ -223,7 +231,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application = FastAPI(
         title="NutriSight",
         lifespan=_make_lifespan(
-            resolved, runtime, paths, intake_runner, recommendation_deps, chat_deps.checkpointer
+            resolved,
+            runtime,
+            paths,
+            intake_runner,
+            recommendation_deps,
+            chat_deps.checkpointer,
+            components.intake_estimator,
         ),
     )
     application.state.settings = resolved

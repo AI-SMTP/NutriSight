@@ -580,6 +580,87 @@ async def test_claude_wiring_uses_configured_root(monkeypatch, request_data, pay
     client.close.assert_awaited_once()
 
 
+def _fake_anthropic(monkeypatch, options: dict) -> SimpleNamespace:
+    """`anthropic.AsyncAnthropic` 생성을 가로채 인자를 `options`에 담고 가짜 클라이언트를 준다."""
+    import anthropic
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=AsyncMock()), close=AsyncMock())
+
+    def create_client(**kwargs):
+        options.update(kwargs)
+        return client
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", create_client)
+    return client
+
+
+def test_claude_wiring_reads_model_and_timeout_from_settings(monkeypatch, tmp_path):
+    options: dict = {}
+    _fake_anthropic(monkeypatch, options)
+    settings = Settings(
+        _env_file=None,
+        intake_adapter="claude",
+        anthropic_api_key="mock-key",
+        intake_model="mock-model",
+        intake_timeout_s=30.0,
+        var_dir=tmp_path,
+    )
+
+    estimator = create_app(settings).state.intake_estimator
+
+    assert isinstance(estimator, ClaudeIntakeEstimator)
+    assert estimator._model == "mock-model"
+    # SDK timeout은 실행기 시간 제한과 같은 값이고, 재시도는 실행기만 한다.
+    assert options["timeout"] == pytest.approx(30.0)
+    assert options["max_retries"] == 0
+    assert options["base_url"] == "https://api.anthropic.com"
+
+
+def test_eval_intake_builds_estimator_with_same_options(monkeypatch, tmp_path):
+    from scripts import eval_intake
+
+    app_options: dict = {}
+    _fake_anthropic(monkeypatch, app_options)
+    settings = Settings(
+        _env_file=None,
+        intake_adapter="claude",
+        anthropic_api_key="mock-key",
+        intake_model="mock-model",
+        var_dir=tmp_path,
+    )
+    create_app(settings)
+    eval_options: dict = {}
+    _fake_anthropic(monkeypatch, eval_options)
+
+    estimator = eval_intake.build_estimator(settings, image_root=tmp_path)
+
+    assert eval_options == app_options
+    assert estimator._model == "mock-model"
+    assert estimator._allowed_image_root == tmp_path.resolve()
+
+
+def test_app_shutdown_closes_claude_client_after_runtime(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from tests.storage.demo import DEMO
+
+    monkeypatch.setenv("DEMO_DATE", DEMO.isoformat())
+    client = _fake_anthropic(monkeypatch, {})
+    settings = Settings(
+        _env_file=None, intake_adapter="claude", anthropic_api_key="mock-key", var_dir=tmp_path
+    )
+    app = create_app(settings)
+    runtime = app.state.runtime
+    closed_after_runtime: list[bool] = []
+    client.close.side_effect = lambda: closed_after_runtime.append(runtime.closed)
+
+    with TestClient(app):
+        client.close.assert_not_awaited()
+
+    client.close.assert_awaited_once()
+    assert closed_after_runtime == [True]
+
+
 def test_photo_root_default_is_independent_of_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("VAR_DIR", raising=False)
