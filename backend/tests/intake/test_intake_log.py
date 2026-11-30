@@ -13,7 +13,13 @@ from typing import Any
 import pytest
 
 from app.intake.log import append_intake_log
-from app.intake.types import EstimationResult, QualityIssue, SlotEstimate, SlotStatus
+from app.intake.types import (
+    EstimationResponseError,
+    EstimationResult,
+    QualityIssue,
+    SlotEstimate,
+    SlotStatus,
+)
 
 EXPECTED_FIELDS = {
     "photo_id",
@@ -25,6 +31,7 @@ EXPECTED_FIELDS = {
     "image_issues",
     "slots",
     "raw_response",
+    "error",
     "at",
 }
 
@@ -88,6 +95,7 @@ def test_append_intake_log_appends_one_json_line_per_call(tmp_path: Path) -> Non
     assert first["image_status"] == "estimated"
     assert first["image_issues"] == []
     assert first["raw_response"] == '{"raw": true}'
+    assert first["error"] is None
     assert first["at"] == "2026-11-23T12:30:00+09:00"
     assert first["slots"] == [
         {
@@ -212,3 +220,31 @@ def test_append_intake_log_keeps_lines_whole_under_concurrent_appends(
         record = json.loads(line)
         index = record["photo_id"].split("_")[1]
         assert record["raw_response"] == index * raw_size
+
+
+def test_append_intake_log_records_rejected_response_with_reason(tmp_path: Path) -> None:
+    """형식 오류로 거부된 응답은 예외의 원문·모델 정보와 사유를, 발주 ID는 인자로 남긴다."""
+    log_path = tmp_path / "intake.jsonl"
+    rejected = EstimationResponseError(
+        "slot IDs do not match", model_id="mock-model", latency_ms=7, raw_response="{broken"
+    )
+
+    append_intake_log(
+        log_path,
+        photo_id="photo_1",
+        estimator="claude",
+        result=rejected,
+        at="2026-11-23T12:30:00+09:00",
+        meal_order_id="NS07_2026-11-23_lunch",
+        error="slot IDs do not match",
+    )
+
+    record = json.loads(log_path.read_text(encoding="utf-8"))
+    assert set(record) == EXPECTED_FIELDS
+    assert record["photo_id"] == "photo_1"
+    assert record["meal_order_id"] == "NS07_2026-11-23_lunch"
+    assert record["model_id"] == "mock-model"
+    assert record["latency_ms"] == 7
+    assert record["raw_response"] == "{broken"
+    assert record["error"] == "slot IDs do not match"
+    assert record["slots"] is None

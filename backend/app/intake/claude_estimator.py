@@ -22,6 +22,7 @@ from .image_preprocessing import PreparedImage, prepare_jpeg
 from .types import (
     EstimationError,
     EstimationRequest,
+    EstimationResponseError,
     EstimationResult,
     QualityIssue,
     SlotEstimate,
@@ -117,14 +118,8 @@ pair is unusable overall. Then mark every slot not_determinable and include
 only applicable image_issues."""
 
 
-class ClaudeResponseError(EstimationError):
-    """A rejected Claude reply, with details for the job runner's intake log."""
-
-    def __init__(self, reason: str, *, model_id: str, latency_ms: int, raw_response: str) -> None:
-        super().__init__(reason)
-        self.model_id = model_id
-        self.latency_ms = latency_ms
-        self.raw_response = raw_response
+class ClaudeResponseError(EstimationResponseError):
+    """형식 검증에서 거부된 Claude 응답. 실행기는 재시도하지 않고 원문을 분석 로그에 남긴다."""
 
 
 class ClaudeAPIError(EstimationError):

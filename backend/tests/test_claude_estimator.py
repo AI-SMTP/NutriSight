@@ -24,6 +24,7 @@ from app.intake.fake import FakeEstimator
 from app.intake.types import (
     EstimationError,
     EstimationRequest,
+    EstimationResponseError,
     EstimationResult,
     QualityIssue,
     SlotSpec,
@@ -166,6 +167,7 @@ async def test_invalid_response(estimator, create, request_data, payload, proble
     create.return_value = reply(raw, stop_reason)
     with pytest.raises(ClaudeResponseError) as captured:
         await estimator.estimate(request_data)
+    assert isinstance(captured.value, EstimationResponseError)
     assert isinstance(captured.value, EstimationError)
     assert captured.value.raw_response == raw
     assert captured.value.model_id == "mock-sonnet"

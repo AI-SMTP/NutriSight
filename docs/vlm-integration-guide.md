@@ -98,14 +98,14 @@ result = await estimator.estimate(request)
 |---|---|
 | ValueError | 요청/이미지 오류, API 호출 전 차단 가능 |
 | ClaudeAPIError | EstimationError 하위 유형. HTTP 상태, 오류 유형/분류/코드, 마스킹 메시지 제공 |
-| ClaudeResponseError | EstimationError 하위 유형. 유효하지 않은 응답 거부, model_id/latency_ms/raw_response 제공 |
+| ClaudeResponseError | `EstimationResponseError`(공통 형식 오류) 하위 유형. 유효하지 않은 응답 거부, model_id/latency_ms/raw_response 제공. 실행기는 재시도하지 않고 원문을 분석 로그에 남긴다 |
 | not_determinable | 정상적인 판단 불가 결과로 처리, 임의 수치 생성 금지 |
 
 Wiring은 `INTAKE_ADAPTER=claude`가 선택됐을 때만 Claude 어댑터와 SDK를 함수 안에서 import(lazy import)하고 API 키를 검증한다. 선택하지 않으면 기본 Fake를 그대로 쓴다.
 
 API 예외는 `from None`으로 일반 traceback의 원본 SDK 예외 표시를 억제한다. 메시지 마스킹은 모든 형태의 민감정보 제거를 보증하지 않으므로 원본 응답·로그 접근을 제한한다.
 
-팀 분석 실행기에서 `var/logs/intake.jsonl`에 photo_id와 결과 메타데이터를 연계하고 작업 성공/실패 상태를 관리한다. 입력 이미지, API 키, 인증 헤더를 로그에 남기지 않는다. 실패 시 원본 응답 저장 정책은 팀 규격을 따르되 개인정보 보호를 적용한다. 재시도는 상위 실행기의 팀 정책(자동 재시도 1회)에 맡기며 어댑터는 반복 호출하거나 fake로 자동 대체하지 않는다. 이미지 전체 판단 불가 및 부분 판단 불가의 저장·집계 처리는 팀 규격에 따른다. 분석 로그(`var/logs/intake.jsonl`) 연계는 실제 백엔드 1건에서 확인했고(§9.3), 재시도·최종 실패·판단 불가 저장은 검증하지 않았다(§10).
+팀 분석 실행기에서 `var/logs/intake.jsonl`에 photo_id와 결과 메타데이터를 연계하고 작업 성공/실패 상태를 관리한다. 입력 이미지, API 키, 인증 헤더를 로그에 남기지 않는다. 실패 시 원본 응답 저장 정책은 팀 규격을 따르되 개인정보 보호를 적용한다. 재시도는 상위 실행기의 팀 정책(외부 호출 실패·시간 초과만 자동 재시도 1회, 응답 형식 오류는 재시도 없이 원문 기록)에 맡기며 어댑터는 반복 호출하거나 fake로 자동 대체하지 않는다. 이미지 전체 판단 불가 및 부분 판단 불가의 저장·집계 처리는 팀 규격에 따른다. 분석 로그(`var/logs/intake.jsonl`) 연계는 실제 백엔드 1건에서 확인했고(§9.3), 재시도·최종 실패·판단 불가 저장은 검증하지 않았다(§10).
 
 ## 7. 클라이언트 종료
 `ClaudeIntakeEstimator.aclose()`가 구현되어 있다. 팀 lifespan 종료 시 진행 중인 작업을 종료/대기한 뒤 Claude 클라이언트를 닫도록 연계한다. 시작 실패 시 자원 정리도 고려한다. 팀 공통 runtime/lifespan은 이번 VLM 변경에서 수정하지 않았다.
