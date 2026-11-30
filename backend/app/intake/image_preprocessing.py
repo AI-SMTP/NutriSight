@@ -6,11 +6,14 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from .image_limits import ADAPTER_MAX_BYTES, ADAPTER_MAX_PIXELS, ADAPTER_MAX_SIDE
+
 DEFAULT_JPEG_QUALITY = 85
 ALLOWED_IMAGE_FORMATS = ("JPEG", "PNG")
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
-MAX_IMAGE_SIDE = 8192
-MAX_IMAGE_PIXELS = 24_000_000
+# 상한 값은 업로드 정규화와 함께 `image_limits`에 둔다. 테스트가 이 모듈 이름으로 바꿔 쓴다.
+MAX_IMAGE_BYTES = ADAPTER_MAX_BYTES
+MAX_IMAGE_SIDE = ADAPTER_MAX_SIDE
+MAX_IMAGE_PIXELS = ADAPTER_MAX_PIXELS
 
 
 @dataclass(frozen=True)

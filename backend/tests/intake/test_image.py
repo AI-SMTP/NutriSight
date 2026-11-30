@@ -10,7 +10,9 @@ import io
 import pytest
 from PIL import Image
 
+from app.intake import image as image_module
 from app.intake.image import InvalidImageError, normalize_image
+from app.intake.image_limits import STORED_MAX_SIDE
 
 EXIF_ORIENTATION_TAG = 0x0112
 
@@ -129,3 +131,51 @@ def test_normalize_image_accepts_image_at_pixel_limit(monkeypatch: pytest.Monkey
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
 
     assert _open(normalize_image(data)).size == (10, 10)
+
+
+# 저장 크기 상한 (#35) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        pytest.param((16, 9), (16, 9), id="at-limit-landscape"),
+        pytest.param((9, 16), (9, 16), id="at-limit-portrait"),
+        pytest.param((17, 9), (16, 8), id="over-limit-landscape"),
+        pytest.param((32, 24), (16, 12), id="over-limit-keeps-aspect"),
+        pytest.param((10, 40), (4, 16), id="over-limit-portrait"),
+    ],
+)
+def test_normalize_image_shrinks_long_side_to_max_side(
+    size: tuple[int, int], expected: tuple[int, int]
+) -> None:
+    result = normalize_image(_encode("PNG", size), max_side=16)
+
+    assert _open(result).size == expected
+
+
+def test_normalize_image_shrinks_after_exif_orientation() -> None:
+    # 방향 6: 저장 40x10 → 표시 10x40 → 긴 변 16으로 축소하면 4x16
+    result = normalize_image(_jpeg_with_orientation(6, (40, 10)), max_side=16)
+
+    assert _open(result).size == (4, 16)
+
+
+def test_normalize_image_default_max_side_is_stored_limit() -> None:
+    data = _encode("PNG", (STORED_MAX_SIDE + 1, 10))
+
+    assert _open(normalize_image(data)).size[0] == STORED_MAX_SIDE
+
+
+def test_normalize_image_rejects_output_over_adapter_byte_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(image_module, "ADAPTER_MAX_BYTES", 10)
+
+    with pytest.raises(InvalidImageError, match="용량"):
+        normalize_image(_encode("PNG", (8, 4)))
+
+
+def test_normalize_image_rejects_non_positive_max_side() -> None:
+    with pytest.raises(ValueError, match="max_side"):
+        normalize_image(_encode("PNG"), max_side=0)
