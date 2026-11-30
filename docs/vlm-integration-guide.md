@@ -42,8 +42,10 @@ ANTHROPIC_API_KEY=<팀에서 제공한 API 키>
 | `INTAKE_WORKERS` | `2` | 분석 실행기 워커 수 |
 | `INTAKE_TIMEOUT_S` | `60` | 분석 실행기 시간 제한(초) |
 | `INTAKE_AUTO_RETRIES` | `1` | 분석 실행기 자동 재시도 횟수 |
+| `INTAKE_RETRY_DELAY_S` | `2.0` | 자동 재시도 전 대기(초). 429·529 같은 일시 장애에 바로 다시 부르지 않는다 |
+| `INTAKE_MODEL` | `claude-sonnet-5-5` | `INTAKE_ADAPTER=claude`가 부르는 모델 ID |
 
-실행기 재시도(`INTAKE_AUTO_RETRIES`)와 어댑터의 SDK `max_retries=0`은 별개다. 기존 실행 데이터와 분리하려면 선택 설정 `VAR_DIR`로 저장 경로를 따로 지정할 수 있다(Claude 호출의 필수 설정은 아니다).
+재시도는 실행기(`INTAKE_AUTO_RETRIES`·`INTAKE_RETRY_DELAY_S`)만 하고 어댑터의 SDK는 `max_retries=0`이다. SDK `timeout`은 `INTAKE_TIMEOUT_S`와 같은 값이다. 실행기의 `asyncio.wait_for`가 전처리를 포함한 추정 한 번 전체의 상한이고, SDK 값은 httpx 단계별 상한이라 실행기보다 늦게 끝나지 않는다. 앱과 평가 스크립트(`scripts/eval_intake.py`)는 같은 생성 함수(`app.wiring.build_claude_estimator`)를 쓴다. `base_url`은 키 유출을 막으려고 `https://api.anthropic.com`으로 고정하며 `ANTHROPIC_BASE_URL`을 따르지 않는다. 기존 실행 데이터와 분리하려면 선택 설정 `VAR_DIR`로 저장 경로를 따로 지정할 수 있다(Claude 호출의 필수 설정은 아니다).
 
 ### 3.3 실행 명령
 저장소 루트에서:
@@ -91,7 +93,7 @@ result = await estimator.estimate(request)
 ## 5. 전처리와 호출 설정
 허용 루트 외 경로, 비정상 파일 및 JPEG/PNG 이외 콘텐츠를 거부한다. 경로는 Wiring이 주입한 신뢰된 사진 루트를 기준으로 `resolve` 후 포함 관계를 검사하므로 심볼릭 링크로 루트 밖을 가리키는 경로도 거부된다. 파일을 연 뒤 `fstat`으로 검사한 파일과 연 파일이 같은지 다시 확인한다. 이미지는 확장자가 아니라 콘텐츠를 디코딩해 `verify`/`load`로 검증한다. 파일 크기 10MiB, 원본 최대 변 8192px, 최대 2400만 픽셀 제한 및 Pillow 이미지 폭탄 방어를 적용한다. 이 상한은 `app/intake/image_limits.py`에 있고, 업로드 정규화가 긴 변을 3072px 이하로 줄여 저장하므로 업로드된 사진은 이 상한에 걸리지 않는다. 상한 검사는 업로드를 거치지 않은 파일에 대한 방어선으로 남긴다. EXIF 방향 보정, 투명 배경 흰색 합성, RGB, LANCZOS 축소, 최대 긴 변 1536px, JPEG 품질 85를 적용하고, 작은 이미지는 확대하지 않으며 메타데이터를 제거한다. 두 이미지는 `asyncio.to_thread`/`gather`로 함께 전처리하고, 두 이미지를 모두 검증한 후에만 API를 호출한다. 한 요청에 Base64 이미지 블록 두 개와 슬롯 JSON을 함께 보낸다.
 
-최종 모델 claude-sonnet-5-5, V3 프롬프트, Schema B, max_tokens=1600, timeout=60초, SDK max_retries=0. Structured output JSON Schema와 Pydantic 검증을 함께 적용한다. 응답 중단 사유가 end_turn이 아니거나 슬롯 계약을 위반하면 결과를 사용하지 않는다. `max_tokens=1600`은 thinking을 포함한 총 응답 토큰 상한이다. thinking·effort는 명시하지 않았다. PR #29 리뷰에서 활성화 전 명시가 요구됐고 #33에서 추적한다.
+최종 모델 claude-sonnet-5-5(`INTAKE_MODEL`로 변경 가능), V3 프롬프트, Schema B, max_tokens=1600(실험 당시, 현재 코드는 16000으로 PR #51), timeout=`INTAKE_TIMEOUT_S`(기본 60초), SDK max_retries=0. Structured output JSON Schema와 Pydantic 검증을 함께 적용한다. 응답 중단 사유가 end_turn이 아니거나 슬롯 계약을 위반하면 결과를 사용하지 않는다. `max_tokens=1600`은 thinking을 포함한 총 응답 토큰 상한이다. thinking·effort는 명시하지 않았다. PR #29 리뷰에서 활성화 전 명시가 요구됐고 #33에서 추적한다.
 
 ## 6. 오류 및 운영 로그 연계
 | 유형 | 처리 |
@@ -108,7 +110,7 @@ API 예외는 `from None`으로 일반 traceback의 원본 SDK 예외 표시를 
 팀 분석 실행기에서 `var/logs/intake.jsonl`에 photo_id와 결과 메타데이터를 연계하고 작업 성공/실패 상태를 관리한다. 입력 이미지, API 키, 인증 헤더를 로그에 남기지 않는다. 실패 시 원본 응답 저장 정책은 팀 규격을 따르되 개인정보 보호를 적용한다. 재시도는 상위 실행기의 팀 정책(외부 호출 실패·시간 초과만 자동 재시도 1회, 응답 형식 오류는 재시도 없이 원문 기록)에 맡기며 어댑터는 반복 호출하거나 fake로 자동 대체하지 않는다. 이미지 전체 판단 불가 및 부분 판단 불가의 저장·집계 처리는 팀 규격에 따른다. 분석 로그(`var/logs/intake.jsonl`) 연계는 실제 백엔드 1건에서 확인했고(§9.3), 재시도·최종 실패·판단 불가 저장은 검증하지 않았다(§10).
 
 ## 7. 클라이언트 종료
-`ClaudeIntakeEstimator.aclose()`가 구현되어 있다. 팀 lifespan 종료 시 진행 중인 작업을 종료/대기한 뒤 Claude 클라이언트를 닫도록 연계한다. 시작 실패 시 자원 정리도 고려한다. 팀 공통 runtime/lifespan은 이번 VLM 변경에서 수정하지 않았다.
+`ClaudeIntakeEstimator.aclose()`는 선택 계약 `ClosableEstimator`(`app/intake/types.py`)를 따른다. 앱 lifespan은 런타임 종료(분석 워커 취소·실행 중 쓰기 대기) 뒤, 체크포인터 닫기 전에 이를 불러 Claude 클라이언트를 닫는다. 시작이 잠금 획득 뒤에 실패해도 같은 정리 순서로 닫힌다. Fake처럼 `aclose`가 없는 추정기는 건너뛴다(#36).
 
 ## 8. 평가 스크립트 실행
 backend 디렉터리에서:
@@ -207,7 +209,7 @@ uv run --no-sync pytest --cov=app
 - [x] 실제 백엔드 분석 실행기에서 동일 서비스 호출 및 결과 저장 확인(§9.3).
 - [x] 분석 로그(`intake.jsonl`) 연계 확인.
 - [ ] 재시도·최종 실패·판단 불가 처리 연결 확인.
-- [ ] 앱 종료 시 aclose 연결 확인. 서버 정상 종료는 확인했으나 lifespan 연계 자체는 검증하지 않았다.
+- [x] 앱 종료 시 aclose 연결 확인. 런타임 종료 뒤 클라이언트가 한 번 닫히는 것을 `test_app_shutdown_closes_claude_client_after_runtime`이 확인한다(#36).
 - [x] 실제 시연 경로(사진 업로드 API)에서 API 정상 응답 확인. 평가 CLI의 실제 API 호출은 검증하지 않았다.
 
 ### 10.1 미검증 경로
@@ -215,7 +217,6 @@ uv run --no-sync pytest --cov=app
 - 자동 재시도와 최종 실패
 - `max_tokens` 중단
 - 경고 상승에 따른 추천 생성
-- SDK `aclose`의 lifespan 연결
 - 에이전트 경유 VLM 호출
 
 ### 10.2 후속 이슈

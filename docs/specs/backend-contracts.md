@@ -118,6 +118,8 @@ backend/
    | `INTAKE_WORKERS` | `2` (1 이상) | — | `IntakeJobRunner` 워커 수 |
    | `INTAKE_TIMEOUT_S` | `60` (0 초과) | — | `PipelineDeps.timeout_s` |
    | `INTAKE_AUTO_RETRIES` | `1` (0 이상) | — | `PipelineDeps.auto_retries` |
+   | `INTAKE_RETRY_DELAY_S` | `2.0` (0 이상) | — | `PipelineDeps.retry_delay_s`: 자동 재시도 전 대기(초) |
+   | `INTAKE_MODEL` | `claude-sonnet-5-5` (빈 문자열 불가) | — | `INTAKE_ADAPTER=claude`의 모델 ID. 같은 생성 함수가 SDK timeout을 `INTAKE_TIMEOUT_S`로 둔다 |
    | `UPLOAD_MAX_BYTES` | `10485760` (0 초과) | — | 업로드 크기 상한 |
 
    저장소 경로와 시연일 설정(`VAR_DIR`, `SEED_PATH`, `DEMO_DATE`)은 `docs/specs/storage-seed.md`에 정리했다.

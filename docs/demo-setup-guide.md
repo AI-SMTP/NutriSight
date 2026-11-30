@@ -151,7 +151,7 @@ DEMO_DATE=2026-12-01
 
 | 설정 | 값 | 필요한 것 | 비고 |
 | --- | --- | --- | --- |
-| `INTAKE_ADAPTER` | `claude` | `ANTHROPIC_API_KEY` | 모델은 `claude-sonnet-5-5`로 코드에 고정돼 있다 |
+| `INTAKE_ADAPTER` | `claude` | `ANTHROPIC_API_KEY` | 모델은 기본값 `claude-sonnet-5-5`(`INTAKE_MODEL`로 바꿀 수 있다) |
 | `GUIDELINE_SEARCH` | `hybrid` | 원문 4종, 색인, `OPENAI_API_KEY` | 비상시에는 `bm25`(키·색인 없이 원문만 필요) |
 | `RECOMMENDER` | `real` | `ANTHROPIC_API_KEY` | `AGENT` 값과 상관없이 `AGENT_*` 설정으로 실제 모델을 쓴다 |
 | `AGENT` | `real` | `ANTHROPIC_API_KEY` | 모델 기본값 `claude-opus-5-5`(`AGENT_MODEL`). 추천 카드 생성도 같은 모델을 쓴다 |
