@@ -23,7 +23,12 @@ from functools import partial
 from pathlib import Path
 
 from app.intake.log import append_intake_log
-from app.intake.types import EstimationError, EstimationRequest, IntakeEstimator
+from app.intake.types import (
+    EstimationError,
+    EstimationRequest,
+    EstimationResponseError,
+    IntakeEstimator,
+)
 from app.intake.validation import InvalidEstimationError, validate_estimation
 from app.jobs.pipeline_writes import (
     STAGE_INTAKE,
@@ -72,6 +77,17 @@ class _Failure:
     reason: str
 
 
+@dataclass(frozen=True)
+class _Rejected:
+    """형식 오류로 거부된 응답. 재시도하지 않고 원문을 분석 로그에 남긴 뒤 실패 처리한다."""
+
+    error: EstimationResponseError
+
+    @property
+    def reason(self) -> str:
+        return str(self.error) or type(self.error).__name__
+
+
 async def process_photo(photo_id: str, *, deps: PipelineDeps) -> None:
     """사진 한 장을 처리한다. 현재 식후 사진의 `queued`가 아니면 아무것도 하지 않는다."""
     runtime = deps.runtime
@@ -109,6 +125,10 @@ async def _process_claimed(deps: PipelineDeps, claimed: Claimed) -> None:
     raw = await _estimate(deps, request)
     if isinstance(raw, _Failure):
         await _fail_safely(deps, claimed, STAGE_INTAKE, raw.reason)
+        return
+    if isinstance(raw, _Rejected):
+        await _log(deps, photo_id, raw.error, meal_order_id=ctx.meal_order_id, error=raw.reason)
+        await _fail_safely(deps, claimed, STAGE_INTAKE, f"invalid response: {raw.reason}")
         return
     await _log(deps, photo_id, raw)
     try:
@@ -175,12 +195,15 @@ def _resolve_images(deps: PipelineDeps, ctx: JobContext) -> tuple[Path, Path] | 
 async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
     """시간 제한 안에서 추정기를 부른다. `EstimationError`·시간 초과면 `auto_retries`회 다시 부른다.
 
-    결과(검증 전) 또는 모두 실패했을 때 `_Failure`를 돌려준다. 그 밖의 예외는 올린다.
+    결과(검증 전), 형식 오류면 바로 `_Rejected`, 모두 실패했을 때 `_Failure`를 돌려준다.
+    그 밖의 예외는 올린다.
     """
     reason = ""
     for attempt in range(deps.auto_retries + 1):
         try:
             return await asyncio.wait_for(deps.estimator.estimate(request), deps.timeout_s)
+        except EstimationResponseError as err:
+            return _Rejected(err)
         except EstimationError as err:
             reason = str(err) or type(err).__name__
         except TimeoutError:
@@ -195,7 +218,14 @@ async def _estimate(deps: PipelineDeps, request: EstimationRequest) -> object:
     return _Failure(reason)
 
 
-async def _log(deps: PipelineDeps, photo_id: str, raw: object) -> None:
+async def _log(
+    deps: PipelineDeps,
+    photo_id: str,
+    raw: object,
+    *,
+    meal_order_id: str | None = None,
+    error: str | None = None,
+) -> None:
     """분석 로그 한 줄을 덧붙인다. 실패해도 WARNING 로그만 남기고 진행한다."""
     at = format_app_timestamp(deps.runtime.clock.now())
     try:
@@ -206,6 +236,8 @@ async def _log(deps: PipelineDeps, photo_id: str, raw: object) -> None:
             estimator=deps.estimator.name,
             result=raw,
             at=at,
+            meal_order_id=meal_order_id,
+            error=error,
         )
     except (OSError, ValueError, TypeError) as err:
         logger.warning("분석 로그를 쓰지 못했다: %s (%s)", photo_id, err)

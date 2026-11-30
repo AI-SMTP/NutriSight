@@ -2,7 +2,8 @@
 
 분석 작업 실행기는 이 인터페이스만 안다. 모델마다 어댑터를 하나씩 만든다.
 도메인 실패(판단 불가)는 `status` 값으로, 외부 실패(네트워크·시간 초과)는
-`EstimationError`로 나눈다.
+`EstimationError`로 나눈다. 모델이 응답했지만 공통 타입으로 바꿀 수 없으면
+`EstimationResponseError`로 던진다.
 """
 
 from __future__ import annotations
@@ -76,7 +77,21 @@ class EstimationResult:
 
 
 class EstimationError(Exception):
-    """외부 호출 실패·시간 초과. 사진 처리 상태를 failed로 만든다."""
+    """외부 호출 실패·시간 초과. 사진 처리 상태를 failed로 만든다. 실행기가 자동 재시도한다."""
+
+
+class EstimationResponseError(EstimationError):
+    """모델이 응답했지만 형식이 맞지 않아 공통 타입으로 바꿀 수 없다.
+
+    같은 입력으로 다시 불러도 나아질 근거가 없으므로 실행기는 자동 재시도하지 않는다.
+    `raw_response`(원문)·`model_id`·`latency_ms`를 분석 로그에 남긴다.
+    """
+
+    def __init__(self, reason: str, *, model_id: str, latency_ms: int, raw_response: str) -> None:
+        super().__init__(reason)
+        self.model_id = model_id
+        self.latency_ms = latency_ms
+        self.raw_response = raw_response
 
 
 class IntakeEstimator(Protocol):

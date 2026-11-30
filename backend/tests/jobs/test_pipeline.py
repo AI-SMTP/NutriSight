@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from app.intake.fake import DEFAULT_FRACTIONS
-from app.intake.types import EstimationError, SlotStatus
+from app.intake.types import EstimationError, EstimationResponseError, SlotStatus
 from app.jobs.pipeline import process_photo
 from app.nutrition.types import AlertLevel, MealType
 from app.services.meals import register_baseline
@@ -271,6 +271,75 @@ async def test_invalid_response_fails_and_is_logged(envs: PipelineEnvs, service_
     assert slot_intakes(service_db) == []
     lines = env.deps.intake_log.read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["raw_response"] for line in lines] == ["bad-fraction"]
+
+
+def _rejected(raw: str = "{broken") -> EstimationResponseError:
+    return EstimationResponseError(
+        "slot IDs do not match", model_id="mock-model", latency_ms=7, raw_response=raw
+    )
+
+
+@pytest.mark.parametrize("auto_retries", [0, 1, 2])
+async def test_rejected_response_fails_without_retry(
+    envs: PipelineEnvs, service_db: Path, auto_retries: int
+) -> None:
+    """형식 오류 응답은 자동 재시도 설정과 상관없이 한 번만 부르고 `failed`가 된다."""
+    photo_id = add_post_photo(service_db)
+    estimator = ScriptedEstimator([_rejected(), success])
+    env = envs(estimator=estimator, auto_retries=auto_retries)
+
+    await _run(photo_id, env)
+
+    assert len(estimator.calls) == 1
+    status, stage, _, error = photo_state(service_db, photo_id)
+    assert (status, stage) == ("failed", "intake")
+    assert error == "intake: invalid response: slot IDs do not match"
+    assert order_record(service_db)["record_status"] == "failed"
+    assert slot_intakes(service_db) == []
+
+
+async def test_rejected_response_raw_is_logged_with_photo_id(
+    envs: PipelineEnvs, service_db: Path
+) -> None:
+    photo_id = add_post_photo(service_db)
+    env = envs(estimator=ScriptedEstimator([_rejected('{"slots": [')]))
+
+    await _run(photo_id, env)
+
+    lines = env.deps.intake_log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["photo_id"] == photo_id
+    assert record["meal_order_id"] == ORDER_ID
+    assert record["estimator"] == "fake"
+    assert record["model_id"] == "mock-model"
+    assert record["raw_response"] == '{"slots": ['
+    assert record["error"] == "slot IDs do not match"
+
+
+async def test_rejected_response_after_retryable_error_stops_retrying(
+    envs: PipelineEnvs, service_db: Path
+) -> None:
+    """재시도 중 형식 오류가 나면 남은 재시도를 쓰지 않는다."""
+    photo_id = add_post_photo(service_db)
+    estimator = ScriptedEstimator([EstimationError("flaky"), _rejected(), success])
+    env = envs(estimator=estimator, auto_retries=2)
+
+    await _run(photo_id, env)
+
+    assert len(estimator.calls) == 2
+    error = photo_state(service_db, photo_id)[3]
+    assert error == "intake: invalid response: slot IDs do not match"
+
+
+async def test_estimation_error_is_not_logged(envs: PipelineEnvs, service_db: Path) -> None:
+    """응답이 없는 외부 실패는 분석 로그에 남길 원문이 없다."""
+    photo_id = add_post_photo(service_db)
+    env = envs(estimator=ScriptedEstimator([EstimationError("down")]), auto_retries=0)
+
+    await _run(photo_id, env)
+
+    assert not env.deps.intake_log.exists()
 
 
 # 사진 전체 판단 불가 -------------------------------------------------------------
