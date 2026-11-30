@@ -315,7 +315,6 @@ async def test_search_gives_status_hits_and_review_flag() -> None:
                 "source_url": "https://example.org/a",
             }
         ],
-        "requires_clinical_review": False,
         "abstain_reason": None,
     }
     assert message.artifact == {"summary": message.artifact["summary"], "ok": True}
@@ -343,7 +342,7 @@ async def test_search_without_hits_gives_abstain_reason() -> None:
 
     assert result["status"] == "no_evidence"
     assert result["hits"] == []
-    assert result["requires_clinical_review"] is True
+    assert "requires_clinical_review" not in result
     assert result["abstain_reason"]
 
 

@@ -296,7 +296,6 @@ async def _search_guidelines(scope: PatientScope, step: int | None, query: str) 
                 }
                 for hit in found.hits
             ],
-            "requires_clinical_review": found.requires_clinical_review,
             "abstain_reason": found.abstain_reason,
         },
         screen_summary,
@@ -363,8 +362,8 @@ _TOOL_SPECS: tuple[_ToolSpec, ...] = (
     ),
     _ToolSpec(
         SEARCH_TOOL,
-        "승인된 영양 가이드라인에서 근거 구절을 찾는다. status가 found가 아니거나 "
-        "requires_clinical_review가 참이면 단정하지 않는다.",
+        "승인된 영양 가이드라인에서 근거 구절을 찾는다. status가 found가 아니면(근거 없음·"
+        "범위 밖·오류) 단정하지 않는다. found여도 처방 확정은 의사가 한다.",
         SearchGuidelinesArgs,
         _search_guidelines,
         writes=False,
